@@ -18,11 +18,13 @@ default:
 
 # Bring the stack up in the background. Refuses to start if basicauth
 # isn't configured — without it the dashboard router would attach no
-# middleware and the API would be open. Run `just init` first. Also
+# middleware and the API would be open. Run `just init` first. 🚨 Warns
+# (never refuses) when security.txt's Expires: is near or past. Also
 # refuses on a nearly-full disk; override with SKIP_DISK_CHECK=1.
 up:
     @test -e traefik/dynamic/basicauth.yml || { echo "Missing traefik/dynamic/basicauth.yml — run 'just init' or 'just add-basicauth-user <name>' first."; exit 1; }
     ./bin/disk.sh check
+    ./bin/security-txt.sh check
     ./bin/compose up -d
 
 # Tear the stack down (containers only; named volumes are kept).
@@ -94,6 +96,12 @@ prune:
 # disabled via COMPOSE_PROFILES would have to be pulled again.
 prune-all:
     ./bin/disk.sh prune-all
+
+# Run automatically by `up` and `update`; warns loudly within
+# SECURITY_TXT_WARN_DAYS (default 30) of the date.
+# 🚨 Check security.txt's Expires: date (RFC 9116: renew yearly).
+security-txt-check:
+    ./bin/security-txt.sh check
 
 # Tail logs. Pass a service name to scope: `just logs catcher`.
 logs SERVICE='':

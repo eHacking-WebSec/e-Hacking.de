@@ -106,7 +106,8 @@ services:
 
 # security.txt (RFC 9116) for every host this traefik serves —
 # e-hacking.de, its subdomains, e-attacker.de and the catcher/recruiting
-# salt subdomains alike. Content: well-known/security.txt.
+# salt subdomains alike. Content: well-known/security.txt; `just up`
+# warns when its Expires: date runs out (bin/security-txt.sh).
 #
 # The router has no Host() on purpose, and needs no certresolver: traefik
 # picks the certificate by SNI from the store the other routers fill.

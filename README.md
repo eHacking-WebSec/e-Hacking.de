@@ -20,6 +20,7 @@ This project provides an example configuration how we deploy our eHacking platfo
 │   ├── backup.sh                 # snapshot secrets + volumes → tarball
 │   ├── restore.sh                # restore a snapshot (runtime-agnostic)
 │   ├── init-podman.sh            # bare-server prep for rootless podman
+│   ├── security-txt.sh           # 🚨 Expires: guard, run by `just up`
 │   └── update.sh
 ├── well-known/security.txt       # committed — served on every host, see "security.txt"
 ├── traefik/dynamic/basicauth.yml # gitignored — bcrypt hashes
@@ -323,6 +324,7 @@ just logs                  # tail logs for all services
 just logs catcher
 just ps
 just restart oidc
+just security-txt-check    # 🚨 is security.txt about to expire?
 ```
 
 If `just` is not installed, the equivalent flat script works:
@@ -382,6 +384,18 @@ subdomains, `e-attacker.de` and all salt subdomains — by the
 at priority 50000, above every module router. The content lives in
 [`well-known/security.txt`](well-known/security.txt); the directory is
 bind-mounted, so an edited file is live without a restart.
+
+### 🚨 Renew `Expires:` yearly
+
+The RFC makes `Expires:` mandatory and recommends at most a year ahead;
+scanners ignore an expired file. `just up` (and therefore `just update`)
+runs `bin/security-txt.sh check`, which prints a red 🚨 banner — with the
+exact `sed` line to fix it — once fewer than 30 days are left
+(`SECURITY_TXT_WARN_DAYS`). It only warns; it never blocks a deployment.
+
+```bash
+just security-txt-check
+```
 
 ### A challenge with its own security.txt
 
