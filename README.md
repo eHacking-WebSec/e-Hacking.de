@@ -20,7 +20,9 @@ This project provides an example configuration how we deploy our eHacking platfo
 │   ├── backup.sh                 # snapshot secrets + volumes → tarball
 │   ├── restore.sh                # restore a snapshot (runtime-agnostic)
 │   ├── init-podman.sh            # bare-server prep for rootless podman
+│   ├── security-txt.sh           # 🚨 Expires: guard, run by `just up`
 │   └── update.sh
+├── well-known/security.txt       # committed — served on every host, see "security.txt"
 ├── traefik/dynamic/basicauth.yml # gitignored — bcrypt hashes
 ├── cloudflare.env                # gitignored — DNS-01 token
 ├── bot.env                       # gitignored — recruiting bot secret
@@ -322,6 +324,7 @@ just logs                  # tail logs for all services
 just logs catcher
 just ps
 just restart oidc
+just security-txt-check    # 🚨 is security.txt about to expire?
 ```
 
 If `just` is not installed, the equivalent flat script works:
@@ -371,6 +374,49 @@ has to be pulled again on the next `just up`.
 Watchtower already runs with `WATCHTOWER_CLEANUP=true`, so the tagged
 predecessor of each auto-updated image is removed for you. What still
 accumulates is untagged layers from `compose pull`.
+
+## security.txt
+
+`/.well-known/security.txt` ([RFC 9116](https://www.rfc-editor.org/rfc/rfc9116))
+is answered on **every** host this traefik serves — `e-hacking.de`, its
+subdomains, `e-attacker.de` and all salt subdomains — by the
+`security-txt` service. Its router matches the path without any `Host()`
+at priority 50000, above every module router. The content lives in
+[`well-known/security.txt`](well-known/security.txt); the directory is
+bind-mounted, so an edited file is live without a restart.
+
+### 🚨 Renew `Expires:` yearly
+
+The RFC makes `Expires:` mandatory and recommends at most a year ahead;
+scanners ignore an expired file. `just up` (and therefore `just update`)
+runs `bin/security-txt.sh check`, which prints a red 🚨 banner — with the
+exact `sed` line to fix it — once fewer than 30 days are left
+(`SECURITY_TXT_WARN_DAYS`). It only warns; it never blocks a deployment.
+
+```bash
+just security-txt-check
+```
+
+### A challenge with its own security.txt
+
+For teaching purposes a challenge may serve its own file. Give its
+service a second, host-scoped router above 50000:
+
+```yaml
+      - 'traefik.http.routers.foo-security-txt.entrypoints=websecure'
+      - 'traefik.http.routers.foo-security-txt.rule=Host(`${FOO_HOST}`) && Path(`/.well-known/security.txt`)'
+      - 'traefik.http.routers.foo-security-txt.tls=true'
+      - 'traefik.http.routers.foo-security-txt.priority=60000'
+      - 'traefik.http.routers.foo-security-txt.service=foo'
+```
+
+`service=` must name a service declared with
+`traefik.http.services.foo.…` — the one the docker provider generates on
+its own is called `foo-<project>`, and the override then silently falls
+back to the global file.
+
+The catcher deliberately has no such override: a student's mock response
+at `/.well-known/security.txt` on a salt subdomain is shadowed by ours.
 
 ## Backup & migration
 

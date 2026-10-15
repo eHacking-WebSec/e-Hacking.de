@@ -1,0 +1,10 @@
+# Security contact for e-hacking.de, e-attacker.de and all of their
+# subdomains (RFC 9116).
+#
+# e-Hacking is a deliberately vulnerable teaching platform. Vulnerabilities
+# in the CTF challenges are intentional and out of scope. Please report only
+# issues affecting the underlying infrastructure: hosting, TLS,
+# authentication, data of other users, breakouts from challenge containers.
+Contact: https://roses.uni-wuppertal.de/de/team/
+Expires: 2027-10-01T00:00:00.000Z
+Preferred-Languages: de, en
