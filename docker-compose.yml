@@ -104,6 +104,58 @@ services:
       - "53/tcp"
     restart: always
 
+# security.txt (RFC 9116) for every host this traefik serves —
+# e-hacking.de, its subdomains, e-attacker.de and the catcher/recruiting
+# salt subdomains alike. Content: well-known/security.txt.
+#
+# The router has no Host() on purpose, and needs no certresolver: traefik
+# picks the certificate by SNI from the store the other routers fill.
+# Priority 50000 beats every module router (highest otherwise:
+# axis2-fake, 10000). Without an explicit value traefik ranks by rule
+# length, and the long oidc rule would win.
+#
+# 🚨 A challenge that wants its OWN security.txt for teaching purposes
+# overrides it with a host-scoped router above 50000 on its own service.
+# `service=` must name a service declared via traefik.http.services.<name>
+# — the docker provider's auto-generated one is called `<name>-<project>`:
+#   - 'traefik.http.routers.foo-security-txt.entrypoints=websecure'
+#   - 'traefik.http.routers.foo-security-txt.rule=Host(`${FOO_HOST}`) && Path(`/.well-known/security.txt`)'
+#   - 'traefik.http.routers.foo-security-txt.tls=true'
+#   - 'traefik.http.routers.foo-security-txt.priority=60000'
+#   - 'traefik.http.routers.foo-security-txt.service=foo'
+  security-txt:
+    image: docker.io/library/busybox:1.37.0
+    # Same reason as dns above: under rootless podman an in-container
+    # non-root UID maps into the subuid range and cannot traverse the
+    # operator's home to reach the mount. Container-root is the
+    # unprivileged host user there, so this grants nothing on the host.
+    user: "0:0"
+    # Serves files only — busybox httpd lists no directories and runs no
+    # CGI without an explicit config.
+    command: ['httpd', '-f', '-p', '8080', '-h', '/www']
+    volumes:
+      # The directory, not the file: a single-file bind mount pins the
+      # inode, so a `git pull` or `sed -i` renewing Expires: would stay
+      # invisible until the container is recreated. `:z` as for dns.
+      - './well-known:/www/.well-known:ro,z'
+    depends_on:
+      traefik:
+        required: true
+        condition: service_started
+    restart: always
+    networks:
+      - ehacking
+    labels:
+      - 'traefik.enable=true'
+      - 'traefik.http.routers.security-txt.entrypoints=websecure'
+      - 'traefik.http.routers.security-txt.rule=Path(`/.well-known/security.txt`)'
+      - 'traefik.http.routers.security-txt.tls=true'
+      - 'traefik.http.routers.security-txt.priority=50000'
+      - 'traefik.http.routers.security-txt.middlewares=security-txt-headers'
+      # RFC 9116 §3 asks for an explicit charset; busybox sends bare text/plain.
+      - 'traefik.http.middlewares.security-txt-headers.headers.customresponseheaders.Content-Type=text/plain; charset=utf-8'
+      - 'traefik.http.services.security-txt.loadbalancer.server.port=8080'
+
 # root module: lading page with all available modules for selection
   root:
     image: ghcr.io/ehacking-websec/ehacking/root:latest

@@ -21,6 +21,7 @@ This project provides an example configuration how we deploy our eHacking platfo
 │   ├── restore.sh                # restore a snapshot (runtime-agnostic)
 │   ├── init-podman.sh            # bare-server prep for rootless podman
 │   └── update.sh
+├── well-known/security.txt       # committed — served on every host, see "security.txt"
 ├── traefik/dynamic/basicauth.yml # gitignored — bcrypt hashes
 ├── cloudflare.env                # gitignored — DNS-01 token
 ├── bot.env                       # gitignored — recruiting bot secret
@@ -371,6 +372,37 @@ has to be pulled again on the next `just up`.
 Watchtower already runs with `WATCHTOWER_CLEANUP=true`, so the tagged
 predecessor of each auto-updated image is removed for you. What still
 accumulates is untagged layers from `compose pull`.
+
+## security.txt
+
+`/.well-known/security.txt` ([RFC 9116](https://www.rfc-editor.org/rfc/rfc9116))
+is answered on **every** host this traefik serves — `e-hacking.de`, its
+subdomains, `e-attacker.de` and all salt subdomains — by the
+`security-txt` service. Its router matches the path without any `Host()`
+at priority 50000, above every module router. The content lives in
+[`well-known/security.txt`](well-known/security.txt); the directory is
+bind-mounted, so an edited file is live without a restart.
+
+### A challenge with its own security.txt
+
+For teaching purposes a challenge may serve its own file. Give its
+service a second, host-scoped router above 50000:
+
+```yaml
+      - 'traefik.http.routers.foo-security-txt.entrypoints=websecure'
+      - 'traefik.http.routers.foo-security-txt.rule=Host(`${FOO_HOST}`) && Path(`/.well-known/security.txt`)'
+      - 'traefik.http.routers.foo-security-txt.tls=true'
+      - 'traefik.http.routers.foo-security-txt.priority=60000'
+      - 'traefik.http.routers.foo-security-txt.service=foo'
+```
+
+`service=` must name a service declared with
+`traefik.http.services.foo.…` — the one the docker provider generates on
+its own is called `foo-<project>`, and the override then silently falls
+back to the global file.
+
+The catcher deliberately has no such override: a student's mock response
+at `/.well-known/security.txt` on a salt subdomain is shadowed by ours.
 
 ## Backup & migration
 
