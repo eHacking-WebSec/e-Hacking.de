@@ -150,6 +150,28 @@ linger:
 linger-enable:
     ./bin/linger.sh enable
 
+# Under podman that is the ehacking-autoupdate timer (watchtower breaks
+# containers there — see bin/autoupdate.sh); under Docker, watchtower.
+# Report whether images get updated daily. Read-only.
+autoupdate:
+    ./bin/autoupdate.sh check
+
+# Install the daily image-update timer (systemd user unit, no root).
+autoupdate-enable:
+    ./bin/autoupdate.sh enable
+
+# Remove the daily image-update timer.
+autoupdate-disable:
+    ./bin/autoupdate.sh disable
+
+# Run one image-update cycle now: compose pull + up -d, no git pull.
+autoupdate-run:
+    ./bin/autoupdate.sh run
+
+# Show past image-update runs; `updated:` lines name what changed.
+autoupdate-logs:
+    journalctl --user -u ehacking-autoupdate --no-pager -n 200
+
 # Prepare a bare server to run the stack, then restore a backup if one is
 # present (else tell you what's still needed). Root-free by default: steps
 # that need root abort with the command to hand the host admin. Prepend

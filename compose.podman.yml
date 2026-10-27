@@ -13,8 +13,17 @@
 #     rootful podman and docker.
 #   - DOCKER_HOST=unix:///var/run/docker.sock: belt-and-suspenders for
 #     tools that consult the env var instead of the conventional path.
-#     Watchtower in particular respects DOCKER_HOST. Reference adaption
-#     (eHacking-WebSec/eHacking-BUW-instance) sets it on both.
+#     Reference adaption (eHacking-WebSec/eHacking-BUW-instance) sets it
+#     the same way.
+#   - watchtower replicas: 0: watchtower recreates a container from the
+#     HostConfig it reads back over the compat API. Podman reports an
+#     unset swappiness as 0, watchtower sends that 0 back on create, and
+#     crun refuses any swappiness under cgroup v2 ("cannot set memory
+#     swappiness with cgroupv2") — the updated container never starts
+#     again. bin/autoupdate.sh (a systemd user timer running compose pull
+#     + up -d) takes over; `just autoupdate-enable` installs it. Scaling
+#     to 0 rather than a profile also removes an already-running
+#     watchtower on the next `up`.
 #   - sysctls net.ipv4.ip_unprivileged_port_start=0 on WildFly services:
 #     Docker since 20.10 sets this in every container's netns by default,
 #     so non-root users (jboss) can bind port 80. Podman does NOT carry
@@ -31,8 +40,8 @@ services:
       - DOCKER_HOST=unix:///var/run/docker.sock
 
   watchtower:
-    environment:
-      - DOCKER_HOST=unix:///var/run/docker.sock
+    deploy:
+      replicas: 0
 
   # WildFly services — see header comment for why each needs the sysctl.
   json-sec:

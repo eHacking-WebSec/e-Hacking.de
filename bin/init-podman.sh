@@ -15,7 +15,7 @@
 #   1. Packages: podman + rootless deps + a compose-go provider.
 #   2. Rootless plumbing: subuid/subgid, the user podman.socket.
 #   3. Host: low-port sysctl (only if publishing on 80/443), linger,
-#      restart-on-boot.
+#      restart-on-boot, the daily image-update timer.
 #   4. Hand-off: restore a backup if present, else list what's still
 #      needed (cloudflare.env etc.) before `just init && just up`.
 #
@@ -257,6 +257,12 @@ else
     warn "after the next reboot:"
     warn "  systemctl --user enable podman-restart.service"
 fi
+
+# Watchtower is scaled to 0 under podman (it recreates containers with a
+# swappiness crun rejects on cgroup v2); this timer does the daily update
+# through Compose instead.
+say "Daily image updates"
+./bin/autoupdate.sh enable || warn "Run 'just autoupdate-enable' after logging in again."
 
 # ----------------------------------------------------------------------
 # 4. Hand-off: restore a backup, or list what's still missing.

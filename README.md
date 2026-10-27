@@ -21,6 +21,7 @@ This project provides an example configuration how we deploy our eHacking platfo
 │   ├── restore.sh                # restore a snapshot (runtime-agnostic)
 │   ├── init-podman.sh            # bare-server prep for rootless podman
 │   ├── security-txt.sh           # 🚨 Expires: guard, run by `just up`
+│   ├── autoupdate.sh             # daily image updates under podman (replaces watchtower)
 │   └── update.sh
 ├── well-known/security.txt       # committed — served on every host, see "security.txt"
 ├── traefik/dynamic/basicauth.yml # gitignored — bcrypt hashes
@@ -189,6 +190,48 @@ just linger          # report all three, read-only
 just linger-enable   # turn on what is missing; sudo once for linger
 ```
 
+### Daily image updates
+
+Under Docker, watchtower pulls new images every morning at 07:00 and
+recreates the containers. Under podman it is scaled to 0 in
+`compose.podman.yml`: watchtower rebuilds a container from the
+`HostConfig` it reads back over podman's compat API, which reports an
+unset swappiness as `0`. Watchtower sends that `0` on create, crun
+refuses any swappiness under cgroup v2, and the container never starts
+again:
+
+```
+crun: cannot set memory swappiness with cgroupv2: OCI runtime error
+```
+
+A systemd user timer takes over at the same time of day. It runs
+`compose pull` + `up -d` — `just update` without the `git pull` — so
+every container is built from `docker-compose.yml`. `just init-podman`
+installs it.
+
+```bash
+just autoupdate          # is the timer active, when does it fire next
+just autoupdate-enable   # install it (no root)
+just autoupdate-run      # one cycle now
+just autoupdate-logs     # past runs from the user journal
+```
+
+Every run ends with a summary, one `updated: <image>` line per image that
+changed (or `no image changed`), so
+
+```bash
+journalctl --user -u ehacking-autoupdate | grep updated:
+```
+
+lists the update history. User journals survive a reboot only with
+persistent journald storage (`/var/log/journal` exists — the default on
+Fedora, not on every Debian/Ubuntu install).
+
+A container watchtower already recreated keeps the bad setting, and
+`compose up -d` does not touch it because its config hash still matches.
+Recreate it once: `just restart <service>`, or every service with
+`./bin/compose up -d --force-recreate`.
+
 ### Firewall rules for the host admin
 
 Public 80/443 must reach the ports the stack publishes, and the host must
@@ -288,7 +331,7 @@ Available profiles (omit to skip):
 | `catcher` | `catcher` (also auto-starts when `oidc` or `saml` is enabled) |
 
 Infrastructure (`traefik`, `root`, `watchtower`) is untagged and always
-runs.
+runs — except watchtower under podman, see "Daily image updates".
 
 Preview which services would start without doing it:
 
@@ -371,7 +414,8 @@ just prune-all    # also images no running container uses — asks first
 `COMPOSE_PROFILES` has no running container, so its image is dropped and
 has to be pulled again on the next `just up`.
 
-Watchtower already runs with `WATCHTOWER_CLEANUP=true`, so the tagged
+Watchtower (Docker) runs with `WATCHTOWER_CLEANUP=true` and the podman
+update timer prunes dangling images after each cycle, so the tagged
 predecessor of each auto-updated image is removed for you. What still
 accumulates is untagged layers from `compose pull`.
 
