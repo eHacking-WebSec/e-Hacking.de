@@ -666,6 +666,9 @@ services:
       BOT_INTERNAL_SECRET: ${BOT_INTERNAL_SECRET:-bot-secret-11cde19f9d2f5b99-change-me-in-prod}
       BOT_PUBLIC_ORIGIN: https://${RECRUITING_BOT_HOST}
       CHALLENGE_PUBLIC_ORIGIN: https://${RECRUITING_CHALLENGE_HOST}
+      # The students' attacker site, which the bot may visit and the cors
+      # stage names. Empty falls back to e-attacker.org,e-attacker.de.
+      ATTACKER_HOSTS: ${CATCHER_HOST:-}
     volumes:
       - recruiting-data:/data
     labels:
@@ -708,6 +711,7 @@ services:
       BOT_INTERNAL_SECRET: ${BOT_INTERNAL_SECRET:-bot-secret-11cde19f9d2f5b99-change-me-in-prod}
       BOT_PUBLIC_ORIGIN: https://${RECRUITING_BOT_HOST}
       BOT_REPORT_RATE_LIMIT: "2"
+      ATTACKER_HOSTS: ${CATCHER_HOST:-}
     volumes:
       - recruiting-data:/data
     # Puppeteer + Firefox is the heaviest piece — cap RAM so a stuck
