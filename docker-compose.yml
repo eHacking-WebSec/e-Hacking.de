@@ -651,8 +651,10 @@ services:
       - ehacking
 
 # Recruiting platform
+  # RECRUITING_IMAGE_TAG pins the three recruiting images to another
+  # tag than latest, e.g. a branch build to try on one deployment.
   recruiting-challenge:
-    image: ghcr.io/ehacking-websec/recruiting/challenge:latest
+    image: ghcr.io/ehacking-websec/recruiting/challenge:${RECRUITING_IMAGE_TAG:-latest}
     profiles: [recruiting]
     pull_policy: always
     depends_on:
@@ -686,7 +688,7 @@ services:
       - ehacking
 
   recruiting-bot:
-    image: ghcr.io/ehacking-websec/recruiting/bot:latest
+    image: ghcr.io/ehacking-websec/recruiting/bot:${RECRUITING_IMAGE_TAG:-latest}
     profiles: [recruiting]
     pull_policy: always
     init: true
@@ -735,7 +737,7 @@ services:
       - ehacking
 
   recruiting-instructor:
-    image: ghcr.io/ehacking-websec/recruiting/instructor:latest
+    image: ghcr.io/ehacking-websec/recruiting/instructor:${RECRUITING_IMAGE_TAG:-latest}
     profiles: [recruiting]
     pull_policy: always
     depends_on:
