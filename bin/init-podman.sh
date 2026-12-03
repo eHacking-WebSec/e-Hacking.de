@@ -321,5 +321,5 @@ if [ "$missing" -eq 0 ]; then
 fi
 info ""
 info "Then bootstrap the remaining secret + flag files and start:"
-info "  just init      # basicauth, bot.env, credentials.env, flags_*"
+info "  just init      # basicauth, bot.env, credentials.env, mcp.env, flags_*"
 info "  just up"

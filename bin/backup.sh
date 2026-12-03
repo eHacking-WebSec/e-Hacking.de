@@ -6,12 +6,14 @@
 # Two kinds of state, neither of which lives in git:
 #
 #   1. Operator secret / flag files (gitignored): cloudflare.env, bot.env,
-#      credentials.env, the flags_*.env / flag_* CTF files, the Traefik
-#      basicauth middleware, an optional modules.env profile override.
+#      credentials.env, mcp.env, the flags_*.env / flag_* CTF files, the
+#      Traefik basicauth middleware, an optional modules.env profile
+#      override.
 #   2. Named-volume data: the stateful volumes whose contents would be
 #      lost on a fresh `compose up` — catcher + recruiting registries,
-#      the passkeys store, and the Let's Encrypt certs (kept so the new
-#      host doesn't re-issue and hit ACME rate limits).
+#      the MCP lab instances, the passkeys store, and the Let's Encrypt
+#      certs (kept so the new host doesn't re-issue and hit ACME rate
+#      limits).
 #
 # Volume contents are always streamed *through* a throwaway container
 # (tar inside `$RUNTIME run`), never read off the host. That keeps the
@@ -38,6 +40,7 @@ VOLUME_KEYS=(
     catcher-data            # catcher registry.db: salts + captured requests
     recruiting-data         # recruiting registry.db: registrations + progress
     letsencrypt             # ACME certs (acme.json) — avoid LE rate limits
+    mcp-data                # MCP module SQLite: student lab instances
     passkeys-instance-data  # user-created passkey challenge instances
     passkeys-mongo-data     # mongo store backing the passkeys app
 )
@@ -49,6 +52,7 @@ FILE_PATHS=(
     cloudflare.env
     bot.env
     credentials.env
+    mcp.env                        # MCP module secrets + reward order
     passkeys.env                   # optional, only with the passkeys profile
     auth.env                       # legacy, only if still around
     modules.env                    # optional COMPOSE_PROFILES override

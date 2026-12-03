@@ -109,8 +109,8 @@ export RUNTIME CONTAINER_SOCKET COMPOSE_FILE TRAEFIK_SOCK_MOUNT WATCHTOWER_SOCK_
 # ----------------------------------------------------------------------
 
 shopt -s nullglob
-existing=(cloudflare.env credentials.env bot.env flags_*.env flag_*.txt \
-          flag_*.xml traefik/dynamic/basicauth.yml)
+existing=(cloudflare.env credentials.env bot.env mcp.env flags_*.env \
+          flag_*.txt flag_*.xml traefik/dynamic/basicauth.yml)
 present=()
 for f in "${existing[@]}"; do [ -e "$f" ] && present+=("$f"); done
 shopt -u nullglob
