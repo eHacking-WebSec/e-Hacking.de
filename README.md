@@ -504,6 +504,11 @@ backup taken under **Docker restores cleanly under rootless Podman** and
 vice-versa — the in-container uids are reapplied via the user namespace
 on the target, not copied raw off the host.
 
+`mcp-data` is the exception to copying files: while `mcp` runs, the backup
+asks it for an online SQLite backup (`node scripts/backup-db.ts` through
+`docker exec`, consistent while students keep writing) and archives only
+that `mcp.sqlite`, instead of the live `mcp.sqlite`, `-wal` and `-shm`.
+
 ### Bare-server bootstrap
 
 On a fresh server with neither podman nor docker, `init-podman` can do the
@@ -645,8 +650,9 @@ the line to return to `latest`. App and bot must always run the same
 build. The GHCR packages `mcp/app` and `mcp/bot` must be public: the hosts
 pull anonymously.
 
-Student instances live in the volume `mcp-data` (part of `just backup`);
-the lab deletes instances unused for 14 days itself.
+Student instances live in the volume `mcp-data` (part of `just backup`,
+as an online SQLite backup while `mcp` runs); the lab deletes instances
+unused for 14 days itself.
 
 ## Operator passwords
 
