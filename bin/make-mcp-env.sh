@@ -73,6 +73,11 @@ shuffled_order() {
 
 valid_order() {
   [[ "$1" =~ ^[0-9]+(,[0-9]+)*$ ]] || return 1
+  # A permutation of 0..EPISODES-1, as both generators write it. The app
+  # refuses an index outside the episode list or too few indices at
+  # startup, which would leave the module crash-looping.
+  [ "$(tr ',' '\n' <<< "$1" | wc -l)" -eq "$EPISODES" ] || return 1
+  [ "$(tr ',' '\n' <<< "$1" | sort -n | tail -n1)" -lt "$EPISODES" ] || return 1
   # Indices must be distinct, or two verifiers would award one episode.
   [ -z "$(tr ',' '\n' <<< "$1" | sort -n | uniq -d)" ]
 }
@@ -84,7 +89,7 @@ if [ -z "$ORDER" ] && [ -e mcp.env ]; then
   ORDER_SOURCE="the existing mcp.env"
 fi
 if [ -n "$ORDER" ] && ! valid_order "$ORDER"; then
-  echo "The reward order from $ORDER_SOURCE is not a comma-separated list of distinct non-negative integers." >&2
+  echo "The reward order from $ORDER_SOURCE is not a permutation of 0..$((EPISODES - 1)) (comma-separated)." >&2
   exit 1
 fi
 GENERATED=0

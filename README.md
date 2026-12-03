@@ -591,8 +591,14 @@ file, change its `MCP_REWARD_ORDER=` line (or re-run the script with
 `MCP_REWARD_ORDER=<order> ./bin/make-mcp-env.sh --force`, which also
 rotates both secrets) and run `just up`, which recreates the containers.
 Keep the order fixed while a course runs: changing it changes every
-reward students have already found. `just reset` rotates the two secrets
-and keeps the order.
+reward students have already found. The mapping also follows the lab's
+set of security verifiers (sorted by slug), so a release that adds,
+removes or renames one shifts the episodes as well: pin the course's
+build with `MCP_IMAGE_TAG` (see Updates) and regenerate the sheets'
+`rewards.tex` from that commit. `just reset` rotates the two secrets and
+keeps the order; keys students stored in their instances (LLM key,
+connector secrets) are sealed with the session secret, so they have to
+enter them again.
 
 ### LLM
 
