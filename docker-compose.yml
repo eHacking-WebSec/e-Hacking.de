@@ -809,8 +809,9 @@ services:
     # client fetch from student salts on <salt>.${CATCHER_HOST};
     # those names only resolve through the in-network resolver.
     dns: *dns
+    # No spaces in the script: Podman splits a CMD health check at spaces.
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 30s
       timeout: 5s
       start_period: 20s
@@ -897,8 +898,9 @@ services:
     # pages on <salt>.${CATCHER_HOST};
     # those names only resolve through the in-network resolver.
     dns: *dns
+    # No spaces in the script: Podman splits a CMD health check at spaces.
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3100/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3100/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 30s
       timeout: 5s
       start_period: 20s
