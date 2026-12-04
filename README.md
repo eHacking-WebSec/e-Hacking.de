@@ -17,6 +17,7 @@ This project provides an example configuration how we deploy our eHacking platfo
 │   ├── make-bot-env.sh
 │   ├── make-credentials.sh
 │   ├── make-flags.sh
+│   ├── make-mcp-env.sh
 │   ├── backup.sh                 # snapshot secrets + volumes → tarball
 │   ├── restore.sh                # restore a snapshot (runtime-agnostic)
 │   ├── init-podman.sh            # bare-server prep for rootless podman
@@ -28,6 +29,7 @@ This project provides an example configuration how we deploy our eHacking platfo
 ├── cloudflare.env                # gitignored — DNS-01 token
 ├── bot.env                       # gitignored — recruiting bot secret
 ├── credentials.env               # gitignored — WildFly + catcher passwords
+├── mcp.env                       # gitignored — MCP module secrets + reward order
 ├── modules.env                   # gitignored, optional — COMPOSE_PROFILES override
 ├── flags_<module>.env            # gitignored — per-module CTF flags
 ├── flag_xxe1.txt / xxe2.txt / xslt1.xml  # gitignored — bind-mounted into xml-sec
@@ -45,6 +47,7 @@ is gitignored; here's how to create each:
 | `traefik/dynamic/basicauth.yml` | Shared `basicauth` middleware (recruiting-instructor + the dashboard router). Hot-reloaded by Traefik's file provider — rotate without restarting. | `just add-basicauth-user <name>` (`just init` calls this for the first user) |
 | `bot.env` | Internal secret for recruiting-bot ↔ recruiting-challenge auth. | `./bin/make-bot-env.sh` |
 | `credentials.env` | WildFly application principals (`attacker`, `victim`, `admin`, `oemmes`) and catcher access gates (`/__catcher` signup + `/__instructor`). | `./bin/make-credentials.sh` |
+| `mcp.env` | Optional, enables the MCP module: its six hosts (derived from `HOST1`), session secret, app ↔ victim-bot secret and the reward order the exercise sheets use. | `MODERN_REWARD_ORDER=<order> ./bin/make-mcp-env.sh` — see "modern calendar (MCP module)" |
 | `flags_*.env` | Per-module challenge flags. Format: `FLAG_<KEY>=<value>` matching the `ENV FLAG_*` lines in each module's `Dockerfile`. Modules in scope: `json-sec`, `oidc`, `rest-api-sec`, `saml`, `soap-sec`, `xml-sec`, `axis2-flag`, `noodle` (own repository; listed with its full image name in `bin/make-flags.sh`). `crawling-maze` is a separate project — its `flags_crawling-maze.env` is hand-managed. | `./bin/make-flags.sh` (reads each published image's `FLAG_*` defaults, swaps each `_dummy` marker for a random token; same script also writes `flag_xslt1.xml`, `flag_xxe1.txt`, `flag_xxe2.txt` which xml-sec reads as bind-mounted files) |
 
 ## Container runtime
@@ -328,7 +331,8 @@ Available profiles (omit to skip):
 | `noodle` | `noodle` |
 | `rookies` | `rookies` |
 | `recruiting` | `recruiting-challenge`, `recruiting-bot`, `recruiting-instructor` |
-| `catcher` | `catcher` (also auto-starts when `oidc` or `saml` is enabled) |
+| `mcp` | `mcp`, `mcp-bot` |
+| `catcher` | `catcher` (also auto-starts when `oidc`, `saml` or `mcp` is enabled) |
 
 Infrastructure (`traefik`, `root`, `watchtower`) is untagged and always
 runs — except watchtower under podman, see "Daily image updates".
@@ -346,6 +350,8 @@ Preview which services would start without doing it:
 echo 'CF_DNS_API_TOKEN=<token>' > cloudflare.env
 just init
 just up
+# Optional: enable the MCP module (reward order from the course, see "modern calendar").
+MODERN_REWARD_ORDER=<order> ./bin/make-mcp-env.sh && just up
 ```
 
 Rotate every flag + credential (new semester etc.):
@@ -356,7 +362,8 @@ just up
 ```
 
 `cloudflare.env`, the `letsencrypt` docker volume, and
-`flags_crawling-maze.env` are preserved by `reset`.
+`flags_crawling-maze.env` are preserved by `reset`; an existing `mcp.env` gets new
+secrets but keeps its hosts and `MODERN_REWARD_ORDER`.
 
 Day-to-day:
 
@@ -477,8 +484,8 @@ The archive contains:
 
 | Group | Contents |
 |---|---|
-| Files | `cloudflare.env`, `bot.env`, `credentials.env`, `flags_*.env`, `flag_*.{txt,xml}`, `traefik/dynamic/basicauth.yml`, optional `modules.env` / `auth.env` / `.envrc` |
-| Volumes | `catcher-data`, `recruiting-data`, `letsencrypt` (certs — kept to dodge ACME rate limits), `passkeys-instance-data`, `passkeys-mongo-data` |
+| Files | `cloudflare.env`, `bot.env`, `credentials.env`, `mcp.env`, `flags_*.env`, `flag_*.{txt,xml}`, `traefik/dynamic/basicauth.yml`, optional `modules.env` / `auth.env` / `.envrc` |
+| Volumes | `catcher-data`, `recruiting-data`, `letsencrypt` (certs — kept to dodge ACME rate limits), `mcp-data`, `passkeys-instance-data`, `passkeys-mongo-data` |
 
 `crawling-maze-sessions` is deliberately excluded — ephemeral per-visitor
 crawl state, regenerated on demand. Adjust the lists at the top of
@@ -497,6 +504,11 @@ Volume data is streamed through a throwaway container on both ends, so a
 backup taken under **Docker restores cleanly under rootless Podman** and
 vice-versa — the in-container uids are reapplied via the user namespace
 on the target, not copied raw off the host.
+
+`mcp-data` is the exception to copying files: while `mcp` runs, the backup
+asks it for an online SQLite backup (`node scripts/backup-db.ts` through
+`docker exec`, consistent while students keep writing) and archives only
+that `mcp.sqlite`, instead of the live `mcp.sqlite`, `-wal` and `-shm`.
 
 ### Bare-server bootstrap
 
@@ -529,6 +541,126 @@ The legacy `mendhak/http-https-echo:31` attacker container has been
 replaced by the catcher; the bare `e-attacker.de` host still serves a
 mendhak-compatible echo response so old `attacker_url`-style consumers
 keep working.
+
+## modern calendar (MCP module)
+
+The MCP security platform "modern calendar" ([eHacking-WebSec/mcp](https://github.com/eHacking-WebSec/mcp))
+runs under the profile `mcp` as two containers, from the images
+`ghcr.io/ehacking-websec/mcp/app` and `ghcr.io/ehacking-websec/mcp/bot`.
+The catcher starts with it: students attack with its mMCP / mIdP tools.
+
+The module is **opt-in**: it runs only while the gitignored `mcp.env` exists.
+`bin/compose` then adds the profile `mcp` to the profiles of `.env` /
+`modules.env`, and the landing page links it. Without `mcp.env`, `just up`
+and `just update` leave it out. To enable it:
+
+```bash
+MODERN_REWARD_ORDER="$(sed -n 's/^REWARD_ORDER=//p' <task-collection>/mcp/code/mcp.env)" ./bin/make-mcp-env.sh
+just up
+```
+
+To switch it off again, delete `mcp.env` and run `just up` (the containers
+stay until `./bin/compose --profile mcp down mcp mcp-bot`; the volume
+`mcp-data` keeps the student instances).
+
+| Service | What | Reached at |
+|---|---|---|
+| `mcp` | all seven roles of the platform, one SQLite database in the volume `mcp-data` | `MODERN_CALENDAR_HOST` (modern calendar: the start page the landing page links, verifiers, victims, inspector, settings, the student's instance), `MODERN_HOST_HOST` (modern host: chat, connectors), `MODERN_DESKTOP_HOST` (modern desktop: the host's simulated desktop app), `MODERN_AS_HOST` (modern as, authorization server), `MODERN_MCP_HOST` (modern mcp, MCP server and calendar app), `MODERN_CLOSETS_HOST` (pritchett's closets, third-party service); the internal admin service only as `http://mcp-admin:8081` inside the network — it is the students' SSRF target and has no router |
+| `mcp-bot` | victim bot, headless Chromium, 1 GB memory limit | `http://mcp-bot:3100` inside the network only |
+
+### Hosts and DNS
+
+`bin/make-mcp-env.sh` writes the hosts into `mcp.env`, derived from `HOST1`:
+
+| Variable | e-hacking.de | e-hacking.org |
+|---|---|---|
+| `MODERN_CALENDAR_HOST` | `mcp.e-hacking.de` | `mcp.e-hacking.org` |
+| `MODERN_HOST_HOST` | `host.mcp.e-hacking.de` | `host.mcp.e-hacking.org` |
+| `MODERN_DESKTOP_HOST` | `desktop.mcp.e-hacking.de` | `desktop.mcp.e-hacking.org` |
+| `MODERN_AS_HOST` | `as.mcp.e-hacking.de` | `as.mcp.e-hacking.org` |
+| `MODERN_MCP_HOST` | `mcp.mcp.e-hacking.de` | `mcp.mcp.e-hacking.org` |
+| `MODERN_CLOSETS_HOST` | `closets.mcp.e-hacking.de` | `closets.mcp.e-hacking.org` |
+
+Public DNS needs these six names in the platform zone of each
+deployment. The zone wildcards (`*.e-hacking.de`, `*.e-hacking.org`)
+already answer them at any depth, so nothing has to be added. If you ever
+create explicit records, create all six, or `mcp` plus `*.mcp`: an
+explicit `mcp` record ends the zone wildcard for every name below it, and
+`host.mcp…`, `desktop.mcp…`, `as.mcp…` or `mcp.mcp…` would stop resolving. Let's Encrypt issues one
+certificate per host through DNS-01, as for the other modules. Inside the
+network the `dns` service already covers them (they lie under `${HOST1}`),
+so `dns/Corefile` needs no change.
+
+### mcp.env and the reward order
+
+`bin/make-mcp-env.sh` writes the gitignored `mcp.env`:
+
+| Variable | Purpose |
+|---|---|
+| `MODERN_*_HOST` | the six hosts (see above); edit them in the file if a deployment needs others |
+| `MODERN_SESSION_SECRET` | signs the platform's cookies (random) |
+| `MODERN_BOT_SHARED_SECRET` | authenticates app and victim bot to each other (random) |
+| `MODERN_REWARD_ORDER` | which security verifier awards which Modern Family episode |
+
+`MODERN_REWARD_ORDER` must equal the order the exercise sheets were computed
+from: `REWARD_ORDER` in `task-collection/mcp/code/mcp.env`. Pass it when
+the file is created:
+
+```bash
+MODERN_REWARD_ORDER="$(sed -n 's/^REWARD_ORDER=//p' <task-collection>/mcp/code/mcp.env)" ./bin/make-mcp-env.sh
+```
+
+Without it the script shuffles a fresh order and warns; the episodes
+students find then differ from the solutions. To correct an existing
+file, change its `MODERN_REWARD_ORDER=` line (or re-run the script with
+`MODERN_REWARD_ORDER=<order> ./bin/make-mcp-env.sh --force`, which also
+rotates both secrets and keeps the hosts) and run `just up`, which recreates the containers.
+Keep the order fixed while a course runs: changing it changes every
+reward students have already found. The mapping also follows the
+platform's list of reward slots (append-only: a new security verifier gets
+a new episode, a renamed one keeps its own), so pin the course's build
+with `MCP_IMAGE_TAG` (see Updates) and regenerate the sheets'
+`rewards.tex` from that commit when a release adds or renames verifiers. `just reset` rotates the two secrets and
+keeps the order; keys students stored in their instances (LLM key,
+connector secrets) are sealed with the session secret, so they have to
+enter them again.
+
+### LLM
+
+Students bring their own KIconnect.nrw API key and enter it in their
+instance, so the server holds no LLM key; the platform calls
+`https://chat.kiconnect.nrw/api/v1` over the internet. The app refuses to
+start in production with `LLM_DEV_API_KEY` set, and the compose file never
+sets it. The deterministic mock model (`mock/gullible`) is offered by
+default (`LLM_MOCK_ENABLED=true`), so the platform also works without a
+key; `MODERN_LLM_MOCK_ENABLED=false` in `.env` hides it. The test hooks of
+the platform's Playwright playbooks (`ALLOW_TEST_HOOKS`) are pinned off.
+
+### e-hacking.org
+
+e-hacking.org runs this repository with a host-local `.env` (`HOST1=e-hacking.org`,
+`CATCHER_HOST=e-attacker.org`, …). The module needs nothing extra there:
+`bin/make-mcp-env.sh` derives its hosts from that `HOST1`
+(`mcp.e-hacking.org`, `host.mcp.e-hacking.org`, …). Each deployment has its
+own `mcp.env` — own secrets, but the same `MODERN_REWARD_ORDER` as long as
+both serve the same exercise sheets.
+
+### Updates
+
+The mcp repository's GitHub workflow publishes both images for every
+push to `main`, tagged `latest` and with the full commit SHA (a manual run
+on another branch pushes only its SHA tag). Watchtower (Docker) or the
+update timer (Podman) pulls `latest` daily, `just update` right away. To
+pin both containers to one build, e.g. to try it on one deployment first,
+put `MCP_IMAGE_TAG=<full commit SHA>` in `modules.env` (host-local, read by
+every compose run including the daily update) and run `just up`; delete
+the line to return to `latest`. App and bot must always run the same
+build. The GHCR packages `mcp/app` and `mcp/bot` must be public: the hosts
+pull anonymously.
+
+Student instances live in the volume `mcp-data` (part of `just backup`,
+as an online SQLite backup while `mcp` runs); the platform deletes
+instances unused for 14 days itself.
 
 ## Operator passwords
 

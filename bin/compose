@@ -4,8 +4,9 @@
 # COMPOSE_FILE + CONTAINER_SOCKET so the compose file's interpolation
 # and the runtime's discovery both pick them up, then execs through.
 #
-# Also appends modules.env to COMPOSE_ENV_FILES if it exists, so an
-# operator's profile override wins over the .env default.
+# Also appends mcp.env and modules.env to COMPOSE_ENV_FILES if they
+# exist: mcp.env carries the MCP module's secrets, and modules.env comes
+# last so an operator's profile override wins over the .env default.
 #
 # Used by the Justfile and bin/update.sh.
 set -e
@@ -16,14 +17,39 @@ runtime_env=$(./bin/runtime-env.sh) || exit 1
 eval "$runtime_env"
 export RUNTIME CONTAINER_SOCKET COMPOSE_FILE TRAEFIK_SOCK_MOUNT WATCHTOWER_SOCK_MOUNT
 
-# Append modules.env to the env-file chain only when it exists. The
-# caller (Justfile / update.sh) already exports the default chain;
-# falling back to the documented default keeps us robust if someone
-# invokes this script directly without the wrapper context.
+# Append mcp.env and modules.env to the env-file chain only when they
+# exist. The caller (Justfile / update.sh) already exports the default
+# chain; falling back to the documented default keeps us robust if
+# someone invokes this script directly without the wrapper context.
+#
+# mcp.env is optional here, unlike bot.env / credentials.env: Compose
+# refuses the whole config when a listed env file is missing, and one
+# module's missing secrets must not stop the platform or the unattended
+# image updates (bin/autoupdate.sh). Without it the mcp containers refuse
+# to start on their own; `just up` refuses earlier and names the fix.
 env_files="${COMPOSE_ENV_FILES:-.env,cloudflare.env,bot.env,credentials.env}"
+if [ -f mcp.env ]; then
+    env_files="${env_files},mcp.env"
+fi
 if [ -f modules.env ]; then
     env_files="${env_files},modules.env"
 fi
 export COMPOSE_ENV_FILES="$env_files"
+
+# The MCP module is opt-in: mcp.env (bin/make-mcp-env.sh) holds its hosts and
+# secrets, and its presence enables the profile `mcp`. A `--profile` flag
+# would REPLACE the profiles from the env files, so the effective list
+# (shell, else modules.env over .env) is exported with `mcp` appended.
+if [ -f mcp.env ]; then
+    profiles="${COMPOSE_PROFILES:-}"
+    if [ -z "$profiles" ]; then
+        profiles=$(sed -n 's/^COMPOSE_PROFILES=//p' .env $([ -f modules.env ] && echo modules.env) | tail -n1)
+    fi
+    case ",$profiles," in
+        *,mcp,*) ;;
+        *) profiles="${profiles:+$profiles,}mcp" ;;
+    esac
+    export COMPOSE_PROFILES="$profiles"
+fi
 
 exec "$RUNTIME" compose "$@"

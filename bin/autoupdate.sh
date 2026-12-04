@@ -39,7 +39,7 @@ UNIT=ehacking-autoupdate
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 
-# Same chain as the Justfile; bin/compose appends modules.env itself.
+# Same chain as the Justfile; bin/compose appends mcp.env and modules.env itself.
 export COMPOSE_ENV_FILES="${COMPOSE_ENV_FILES:-.env,cloudflare.env,bot.env,credentials.env}"
 
 # Same probe as bin/linger.sh: `systemctl --user` can exit 0 on a host

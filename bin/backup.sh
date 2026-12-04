@@ -6,12 +6,21 @@
 # Two kinds of state, neither of which lives in git:
 #
 #   1. Operator secret / flag files (gitignored): cloudflare.env, bot.env,
-#      credentials.env, the flags_*.env / flag_* CTF files, the Traefik
-#      basicauth middleware, an optional modules.env profile override.
+#      credentials.env, mcp.env, the flags_*.env / flag_* CTF files, the
+#      Traefik basicauth middleware, an optional modules.env profile
+#      override.
 #   2. Named-volume data: the stateful volumes whose contents would be
 #      lost on a fresh `compose up` — catcher + recruiting registries,
-#      the passkeys store, and the Let's Encrypt certs (kept so the new
-#      host doesn't re-issue and hit ACME rate limits).
+#      the MCP module's instances, the passkeys store, and the Let's Encrypt
+#      certs (kept so the new host doesn't re-issue and hit ACME rate
+#      limits).
+#
+# The MCP module's SQLite database is the exception to tarring live files: it
+# is written all the time (WAL), so a tar of the running volume can miss
+# rows that sit in mcp.sqlite-wal or catch a page mid-write. While the mcp
+# container runs, it takes an online backup itself (scripts/backup-db.ts of
+# the mcp repository, docs/deployment.md §3.6) and only that one-file
+# snapshot goes into the archive; bin/restore.sh unpacks it unchanged.
 #
 # Volume contents are always streamed *through* a throwaway container
 # (tar inside `$RUNTIME run`), never read off the host. That keeps the
@@ -38,6 +47,7 @@ VOLUME_KEYS=(
     catcher-data            # catcher registry.db: salts + captured requests
     recruiting-data         # recruiting registry.db: registrations + progress
     letsencrypt             # ACME certs (acme.json) — avoid LE rate limits
+    mcp-data                # MCP module SQLite: student instances
     passkeys-instance-data  # user-created passkey challenge instances
     passkeys-mongo-data     # mongo store backing the passkeys app
 )
@@ -49,6 +59,7 @@ FILE_PATHS=(
     cloudflare.env
     bot.env
     credentials.env
+    mcp.env                        # MCP module secrets + reward order
     passkeys.env                   # optional, only with the passkeys profile
     auth.env                       # legacy, only if still around
     modules.env                    # optional COMPOSE_PROFILES override
@@ -62,6 +73,10 @@ FILE_GLOBS=(
 )
 
 HELPER_IMAGE="docker.io/library/alpine:latest"
+
+# Where the mcp container writes its online backup, inside its own volume,
+# so the file carries the in-container uid like every other volume file.
+MCP_SNAPSHOT_DIR=/data/.backup
 
 # ----------------------------------------------------------------------
 # Runtime + compose project resolution.
@@ -138,6 +153,36 @@ echo >> "$MANIFEST"
 # 2. Volume data — streamed through a helper container.
 # ----------------------------------------------------------------------
 
+# Prints the id of the running mcp container when it can take an online
+# backup. Nothing writes to a stopped one, so its volume is tarred as is;
+# an image from before scripts/backup-db.ts gets the same, with a warning.
+mcp_backup_container() {
+    local cid
+    cid=$(./bin/compose ps -q mcp 2>/dev/null || true)
+    cid=${cid%%$'\n'*}
+    [ -n "$cid" ] || return 1
+    [ "$("$RUNTIME" inspect -f '{{.State.Running}}' "$cid" 2>/dev/null || true)" = true ] || return 1
+    if ! "$RUNTIME" exec "$cid" test -f scripts/backup-db.ts; then
+        echo "    WARNING: the mcp image has no scripts/backup-db.ts; update it. Copying the live database files instead." >&2
+        return 1
+    fi
+    echo "$cid"
+}
+
+# SQLite's online backup API inside the running app container, then the
+# snapshot alone (mcp.sqlite, no -wal/-shm) as the volume archive.
+mcp_online_backup() {
+    local vol=$1 cid=$2
+    "$RUNTIME" exec "$cid" rm -rf "$MCP_SNAPSHOT_DIR"
+    "$RUNTIME" exec "$cid" node scripts/backup-db.ts "$MCP_SNAPSHOT_DIR/mcp.sqlite" >/dev/null
+    "$RUNTIME" run --rm \
+        -v "$vol":/data:ro \
+        -v "$STAGE/volumes":/backup:Z \
+        "$HELPER_IMAGE" \
+        tar czf /backup/mcp-data.tar.gz -C "$MCP_SNAPSHOT_DIR" .
+    "$RUNTIME" exec "$cid" rm -rf "$MCP_SNAPSHOT_DIR"
+}
+
 echo "==> Volumes"
 echo "## volumes" >> "$MANIFEST"
 for key in "${VOLUME_KEYS[@]}"; do
@@ -145,6 +190,13 @@ for key in "${VOLUME_KEYS[@]}"; do
     if ! "$RUNTIME" volume inspect "$vol" >/dev/null 2>&1; then
         echo "    $key — skipped (volume '$vol' does not exist)"
         echo "  $key: SKIPPED (absent)" >> "$MANIFEST"
+        continue
+    fi
+    if [ "$key" = mcp-data ] && mcp_cid=$(mcp_backup_container); then
+        mcp_online_backup "$vol" "$mcp_cid"
+        size=$(du -h "$STAGE/volumes/${key}.tar.gz" | cut -f1)
+        echo "    $key — $size (online SQLite backup)"
+        echo "  $key: $vol ($size, online SQLite backup)" >> "$MANIFEST"
         continue
     fi
     # Read the volume read-only, write the archive into the staging dir

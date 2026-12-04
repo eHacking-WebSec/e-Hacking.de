@@ -172,6 +172,11 @@ services:
     dns: *dns
     env_file:
       - .env
+    # The landing page links the MCP module only while it is enabled: the
+    # host comes from the opt-in mcp.env (empty otherwise, which hides the
+    # entry). Only this one value, none of mcp.env's secrets.
+    environment:
+      - MODERN_CALENDAR_HOST=${MODERN_CALENDAR_HOST:-}
     labels:
       - 'traefik.enable=true'
       - 'traefik.http.routers.root.entrypoints=websecure'
@@ -454,7 +459,7 @@ services:
     # Catcher is the cross-module attacker target. Tagged with every
     # module that drives traffic at it, so it auto-starts whenever any
     # of them is enabled. Adjust if a module is added/removed.
-    profiles: [catcher, oidc, saml]
+    profiles: [catcher, oidc, saml, mcp]
     pull_policy: always
     depends_on:
       - dns
@@ -768,6 +773,163 @@ services:
     networks:
       - ehacking
 
+# MCP module "modern calendar": deliberately vulnerable MCP platform. Own
+# repository (eHacking-WebSec/mcp); its docs/deployment.md describes this
+# wiring. MCP_IMAGE_TAG pins both images to another tag than latest, e.g. a
+# commit SHA to try a build on one deployment first. App and bot must run
+# the same build: they share the job protocol.
+#
+# One container serves all seven roles on :3000, picked by Host header: the
+# platform (modern calendar at MODERN_CALENDAR_HOST, the start page the
+# landing page links), the MCP host (modern host at MODERN_HOST_HOST), its
+# desktop app (modern desktop at MODERN_DESKTOP_HOST), the authorization
+# server (modern as at MODERN_AS_HOST), the MCP server and its calendar app
+# (modern mcp at MODERN_MCP_HOST) and the third-party service (pritchett's
+# closets at MODERN_CLOSETS_HOST); and the internal admin service on :8081
+# under the network alias mcp-admin — deliberately without a router,
+# because it is the SSRF target.
+#
+# Every host reaches the containers through `environment:` interpolation,
+# never through a literal `env_file: .env`, so a host-local .env (e-hacking.org)
+# changes them all. The secrets come from mcp.env (bin/make-mcp-env.sh),
+# which bin/compose adds to the interpolation chain; without them the app
+# refuses to start.
+  mcp:
+    image: ghcr.io/ehacking-websec/mcp/app:${MCP_IMAGE_TAG:-latest}
+    profiles: [mcp]
+    pull_policy: always
+    depends_on:
+      dns:
+        required: true
+        condition: service_started
+      traefik:
+        required: true
+        condition: service_started
+    # the roles call each other at their public hosts, and the AS / MCP
+    # client fetch from student salts on <salt>.${CATCHER_HOST};
+    # those names only resolve through the in-network resolver.
+    dns: *dns
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    environment:
+      - NODE_ENV=production
+      - ROLES=calendar,host,desktop,as,mcp,closets,internal
+      - PORT=3000
+      - INTERNAL_PORT=8081
+      - DATA_DIR=/data
+      - PUBLIC_CALENDAR_ORIGIN=https://${MODERN_CALENDAR_HOST:-}
+      - PUBLIC_HOST_ORIGIN=https://${MODERN_HOST_HOST:-}
+      - PUBLIC_DESKTOP_ORIGIN=https://${MODERN_DESKTOP_HOST:-}
+      - PUBLIC_AS_ORIGIN=https://${MODERN_AS_HOST:-}
+      - PUBLIC_MCP_ORIGIN=https://${MODERN_MCP_HOST:-}
+      - PUBLIC_CLOSETS_ORIGIN=https://${MODERN_CLOSETS_HOST:-}
+      - INTERNAL_ADMIN_ORIGIN=http://mcp-admin:8081
+      - CATCHER_ORIGIN=https://${CATCHER_HOST}
+      - BOT_URL=http://mcp-bot:3100
+      - SESSION_SECRET=${MODERN_SESSION_SECRET:-}
+      - BOT_SHARED_SECRET=${MODERN_BOT_SHARED_SECRET:-}
+      - REWARD_ORDER=${MODERN_REWARD_ORDER:-}
+      # Students enter their own KIconnect key in their instance, so there
+      # is no server-side LLM key. The deterministic mock model needs none;
+      # MODERN_LLM_MOCK_ENABLED=false in .env hides it.
+      - LLM_MOCK_ENABLED=${MODERN_LLM_MOCK_ENABLED:-true}
+      # Test-only: the Playwright playbooks' baseline mode and the
+      # /internal/test/* routes. Never on for students.
+      - ALLOW_TEST_HOOKS=false
+    volumes:
+      - mcp-data:/data
+    labels:
+      - "traefik.enable=true"
+      - "com.centurylinklabs.watchtower.enable=true"
+      - "traefik.http.services.mcp.loadbalancer.server.port=3000"
+      - "traefik.http.routers.mcp-calendar.entrypoints=websecure"
+      - "traefik.http.routers.mcp-calendar.rule=Host(`${MODERN_CALENDAR_HOST:-}`)"
+      - "traefik.http.routers.mcp-calendar.tls=true"
+      - "traefik.http.routers.mcp-calendar.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.mcp-calendar.service=mcp"
+      - "traefik.http.routers.mcp-host.entrypoints=websecure"
+      - "traefik.http.routers.mcp-host.rule=Host(`${MODERN_HOST_HOST:-}`)"
+      - "traefik.http.routers.mcp-host.tls=true"
+      - "traefik.http.routers.mcp-host.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.mcp-host.service=mcp"
+      - "traefik.http.routers.mcp-desktop.entrypoints=websecure"
+      - "traefik.http.routers.mcp-desktop.rule=Host(`${MODERN_DESKTOP_HOST:-}`)"
+      - "traefik.http.routers.mcp-desktop.tls=true"
+      - "traefik.http.routers.mcp-desktop.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.mcp-desktop.service=mcp"
+      - "traefik.http.routers.mcp-as.entrypoints=websecure"
+      - "traefik.http.routers.mcp-as.rule=Host(`${MODERN_AS_HOST:-}`)"
+      - "traefik.http.routers.mcp-as.tls=true"
+      - "traefik.http.routers.mcp-as.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.mcp-as.service=mcp"
+      - "traefik.http.routers.mcp-mcp.entrypoints=websecure"
+      - "traefik.http.routers.mcp-mcp.rule=Host(`${MODERN_MCP_HOST:-}`)"
+      - "traefik.http.routers.mcp-mcp.tls=true"
+      - "traefik.http.routers.mcp-mcp.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.mcp-mcp.service=mcp"
+      - "traefik.http.routers.mcp-closets.entrypoints=websecure"
+      - "traefik.http.routers.mcp-closets.rule=Host(`${MODERN_CLOSETS_HOST:-}`)"
+      - "traefik.http.routers.mcp-closets.tls=true"
+      - "traefik.http.routers.mcp-closets.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.mcp-closets.service=mcp"
+    restart: always
+    networks:
+      ehacking:
+        aliases:
+          - mcp-admin
+
+  # Victim bot of the MCP module: headless Chromium playing the victims.
+  # Internal only: mcp calls http://mcp-bot:3100 with the shared secret.
+  mcp-bot:
+    image: ghcr.io/ehacking-websec/mcp/bot:${MCP_IMAGE_TAG:-latest}
+    profiles: [mcp]
+    pull_policy: always
+    init: true
+    depends_on:
+      dns:
+        required: true
+        condition: service_started
+    # the victims' browser loads the module's public hosts and student
+    # pages on <salt>.${CATCHER_HOST};
+    # those names only resolve through the in-network resolver.
+    dns: *dns
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3100/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    environment:
+      - NODE_ENV=production
+      - BOT_URL=http://mcp-bot:3100
+      - PUBLIC_CALENDAR_ORIGIN=https://${MODERN_CALENDAR_HOST:-}
+      - PUBLIC_HOST_ORIGIN=https://${MODERN_HOST_HOST:-}
+      - PUBLIC_DESKTOP_ORIGIN=https://${MODERN_DESKTOP_HOST:-}
+      - PUBLIC_AS_ORIGIN=https://${MODERN_AS_HOST:-}
+      - PUBLIC_MCP_ORIGIN=https://${MODERN_MCP_HOST:-}
+      - PUBLIC_CLOSETS_ORIGIN=https://${MODERN_CLOSETS_HOST:-}
+      - CATCHER_ORIGIN=https://${CATCHER_HOST}
+      # The image sets PROCESS=bot, so the shared config needs no
+      # SESSION_SECRET here.
+      - BOT_SHARED_SECRET=${MODERN_BOT_SHARED_SECRET:-}
+    # Chromium needs more than the default 64 MB of /dev/shm, and some
+    # memory; 1 GB is plenty for the default two jobs at once.
+    shm_size: 1gb
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    labels:
+      - "traefik.enable=false"
+      - "com.centurylinklabs.watchtower.enable=true"
+    restart: always
+    networks:
+      - ehacking
+
   # Watchtower
   watchtower:
     image: docker.io/nickfedor/watchtower
@@ -809,6 +971,7 @@ volumes:
   catcher-data:
   crawling-maze-sessions:
   letsencrypt:
+  mcp-data:
   passkeys-instance-data:
   passkeys-mongo-data:
   recruiting-data:
