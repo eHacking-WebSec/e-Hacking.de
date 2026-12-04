@@ -774,10 +774,12 @@ services:
 # commit SHA to try a build on one deployment first. App and bot must run
 # the same build: they share the job protocol.
 #
-# One container serves all five roles: chat host, authorization server,
-# calendar MCP server and closets on :3000, picked by Host header, and the
-# internal admin service on :8081 under the network alias calendar-admin —
-# deliberately without a router, because it is the SSRF target.
+# One container serves all six roles on :3000, picked by Host header: the
+# lab (modern lab at MCP_HOST, the start page the landing page links), the
+# MCP host (modern host at MCP_HOSTAPP_HOST), the authorization server, the
+# calendar MCP server and closets; and the internal admin service on :8081
+# under the network alias calendar-admin — deliberately without a router,
+# because it is the SSRF target.
 #
 # Every host reaches the containers through `environment:` interpolation,
 # never through a literal `env_file: .env`, so a host-local .env (e-hacking.org)
@@ -807,11 +809,12 @@ services:
       retries: 3
     environment:
       - NODE_ENV=production
-      - MCP_ROLES=host,as,rs,closets,internal
+      - MCP_ROLES=lab,host,as,rs,closets,internal
       - PORT=3000
       - INTERNAL_PORT=8081
       - DATA_DIR=/data
-      - PUBLIC_HOST_ORIGIN=https://${MCP_HOST}
+      - PUBLIC_LAB_ORIGIN=https://${MCP_HOST}
+      - PUBLIC_HOST_ORIGIN=https://${MCP_HOSTAPP_HOST}
       - PUBLIC_AS_ORIGIN=https://${MCP_AS_HOST}
       - PUBLIC_RS_ORIGIN=https://${MCP_RS_HOST}
       - PUBLIC_CLOSETS_ORIGIN=https://${MCP_CLOSETS_HOST}
@@ -834,8 +837,13 @@ services:
       - "traefik.enable=true"
       - "com.centurylinklabs.watchtower.enable=true"
       - "traefik.http.services.mcp.loadbalancer.server.port=3000"
+      - "traefik.http.routers.mcp-lab.entrypoints=websecure"
+      - "traefik.http.routers.mcp-lab.rule=Host(`${MCP_HOST}`)"
+      - "traefik.http.routers.mcp-lab.tls=true"
+      - "traefik.http.routers.mcp-lab.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.mcp-lab.service=mcp"
       - "traefik.http.routers.mcp-host.entrypoints=websecure"
-      - "traefik.http.routers.mcp-host.rule=Host(`${MCP_HOST}`)"
+      - "traefik.http.routers.mcp-host.rule=Host(`${MCP_HOSTAPP_HOST}`)"
       - "traefik.http.routers.mcp-host.tls=true"
       - "traefik.http.routers.mcp-host.tls.certresolver=letsencrypt"
       - "traefik.http.routers.mcp-host.service=mcp"
@@ -884,7 +892,8 @@ services:
     environment:
       - NODE_ENV=production
       - BOT_URL=http://mcp-bot:3100
-      - PUBLIC_HOST_ORIGIN=https://${MCP_HOST}
+      - PUBLIC_LAB_ORIGIN=https://${MCP_HOST}
+      - PUBLIC_HOST_ORIGIN=https://${MCP_HOSTAPP_HOST}
       - PUBLIC_AS_ORIGIN=https://${MCP_AS_HOST}
       - PUBLIC_RS_ORIGIN=https://${MCP_RS_HOST}
       - PUBLIC_CLOSETS_ORIGIN=https://${MCP_CLOSETS_HOST}
