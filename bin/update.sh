@@ -16,7 +16,7 @@ export COMPOSE_ENV_FILES=.env,cloudflare.env,bot.env,credentials.env
 git pull
 # Same guard as `just up`: without mcp.env the MCP module crash-loops.
 if [ ! -e mcp.env ]; then
-    echo "Missing mcp.env — run MCP_REWARD_ORDER=<order> ./bin/make-mcp-env.sh first (README → \"Modern Calendar\")." >&2
+    echo "Missing mcp.env — run MODERN_REWARD_ORDER=<order> ./bin/make-mcp-env.sh first (README → \"modern calendar\")." >&2
     exit 1
 fi
 # Before the pull, not after: a disk that fills mid-pull leaves

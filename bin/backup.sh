@@ -11,11 +11,11 @@
 #      override.
 #   2. Named-volume data: the stateful volumes whose contents would be
 #      lost on a fresh `compose up` — catcher + recruiting registries,
-#      the MCP lab instances, the passkeys store, and the Let's Encrypt
+#      the MCP module's instances, the passkeys store, and the Let's Encrypt
 #      certs (kept so the new host doesn't re-issue and hit ACME rate
 #      limits).
 #
-# The MCP lab's SQLite database is the exception to tarring live files: it
+# The MCP module's SQLite database is the exception to tarring live files: it
 # is written all the time (WAL), so a tar of the running volume can miss
 # rows that sit in mcp.sqlite-wal or catch a page mid-write. While the mcp
 # container runs, it takes an online backup itself (scripts/backup-db.ts of
@@ -47,7 +47,7 @@ VOLUME_KEYS=(
     catcher-data            # catcher registry.db: salts + captured requests
     recruiting-data         # recruiting registry.db: registrations + progress
     letsencrypt             # ACME certs (acme.json) — avoid LE rate limits
-    mcp-data                # MCP module SQLite: student lab instances
+    mcp-data                # MCP module SQLite: student instances
     passkeys-instance-data  # user-created passkey challenge instances
     passkeys-mongo-data     # mongo store backing the passkeys app
 )

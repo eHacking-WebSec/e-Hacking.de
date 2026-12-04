@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Writes mcp.env for the MCP module "Modern Calendar" (profile mcp):
+# Writes mcp.env for the MCP module "modern calendar" (profile mcp):
 #
-#   * MCP_SESSION_SECRET: signs the lab's cookies.
-#   * MCP_BOT_SHARED_SECRET: authenticates the app and its victim bot to
+#   * MODERN_SESSION_SECRET: signs the platform's cookies.
+#   * MODERN_BOT_SHARED_SECRET: authenticates the app and its victim bot to
 #     each other (and guards the bot's internal routes, which go through
 #     Traefik like everything else, so it must be strong).
-#   * MCP_REWARD_ORDER: which security verifier awards which episode, a
+#   * MODERN_REWARD_ORDER: which security verifier awards which episode, a
 #     permutation of the episode indices 0..95.
 #
 # docker-compose.yml hands them to the mcp / mcp-bot containers as
@@ -18,13 +18,13 @@
 # deployment students are graded on must use exactly that value. Pass it
 # in; without it a fresh order is shuffled and the sheets no longer match:
 #
-#   MCP_REWARD_ORDER="$(sed -n 's/^REWARD_ORDER=//p' <task-collection>/mcp/code/mcp.env)" \
+#   MODERN_REWARD_ORDER="$(sed -n 's/^REWARD_ORDER=//p' <task-collection>/mcp/code/mcp.env)" \
 #     ./bin/make-mcp-env.sh
 #
 # Usage:
 #   ./bin/make-mcp-env.sh           # generate and write mcp.env
 #   ./bin/make-mcp-env.sh --force   # rotate both secrets; keeps the file's
-#                                   #   reward order unless MCP_REWARD_ORDER
+#                                   #   reward order unless MODERN_REWARD_ORDER
 #                                   #   is set (`just reset` relies on that)
 set -euo pipefail
 
@@ -82,10 +82,10 @@ valid_order() {
   [ -z "$(tr ',' '\n' <<< "$1" | sort -n | uniq -d)" ]
 }
 
-ORDER_SOURCE="MCP_REWARD_ORDER"
-ORDER="${MCP_REWARD_ORDER:-}"
+ORDER_SOURCE="MODERN_REWARD_ORDER"
+ORDER="${MODERN_REWARD_ORDER:-}"
 if [ -z "$ORDER" ] && [ -e mcp.env ]; then
-  ORDER=$(sed -n 's/^MCP_REWARD_ORDER=//p' mcp.env | tail -n1)
+  ORDER=$(sed -n 's/^MODERN_REWARD_ORDER=//p' mcp.env | tail -n1)
   ORDER_SOURCE="the existing mcp.env"
 fi
 if [ -n "$ORDER" ] && ! valid_order "$ORDER"; then
@@ -100,21 +100,21 @@ fi
 
 umask 077
 cat > mcp.env <<EOF
-# Secrets of the MCP module "Modern Calendar", written by
+# Secrets of the MCP module "modern calendar", written by
 # bin/make-mcp-env.sh on $(date -u +%Y-%m-%dT%H:%M:%SZ). docker-compose.yml passes them
 # to mcp / mcp-bot as SESSION_SECRET, BOT_SHARED_SECRET and REWARD_ORDER.
-MCP_SESSION_SECRET=$(secret)
-MCP_BOT_SHARED_SECRET=$(secret)
+MODERN_SESSION_SECRET=$(secret)
+MODERN_BOT_SHARED_SECRET=$(secret)
 
 # Must equal REWARD_ORDER in task-collection/mcp/code/mcp.env, from which
 # the exercise sheets' reward table (code/rewards.tex) is computed. Keep it
 # stable once students have started: it changes every reward they found.
-MCP_REWARD_ORDER=$ORDER
+MODERN_REWARD_ORDER=$ORDER
 EOF
 
 echo "mcp.env written. Reload the stack to apply."
 if [ "$GENERATED" -eq 1 ]; then
-  echo "warn: MCP_REWARD_ORDER was shuffled fresh, so it does not match the exercise sheets." >&2
-  echo "      To use the course's order, re-run with it (see README -> \"Modern Calendar\"):" >&2
-  echo "        MCP_REWARD_ORDER=<REWARD_ORDER of task-collection/mcp/code/mcp.env> ./bin/make-mcp-env.sh --force" >&2
+  echo "warn: MODERN_REWARD_ORDER was shuffled fresh, so it does not match the exercise sheets." >&2
+  echo "      To use the course's order, re-run with it (see README -> \"modern calendar\"):" >&2
+  echo "        MODERN_REWARD_ORDER=<REWARD_ORDER of task-collection/mcp/code/mcp.env> ./bin/make-mcp-env.sh --force" >&2
 fi

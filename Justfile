@@ -25,7 +25,7 @@ default:
 # refuses on a nearly-full disk; override with SKIP_DISK_CHECK=1.
 up:
     @test -e traefik/dynamic/basicauth.yml || { echo "Missing traefik/dynamic/basicauth.yml — run 'just init' or 'just add-basicauth-user <name>' first."; exit 1; }
-    @test -e mcp.env || { echo "Missing mcp.env — run 'just init' first, with MCP_REWARD_ORDER set (README → \"Modern Calendar\")."; exit 1; }
+    @test -e mcp.env || { echo "Missing mcp.env — run 'just init' first, with MODERN_REWARD_ORDER set (README → \"modern calendar\")."; exit 1; }
     ./bin/disk.sh check
     ./bin/security-txt.sh check
     ./bin/compose up -d
@@ -57,8 +57,8 @@ pull:
 # Each helper refuses to overwrite an existing file, so re-running is
 # safe — it only fills in what's missing. cloudflare.env is
 # operator-supplied (LE DNS-01 token). Pass the course's reward order
-# for mcp.env: `MCP_REWARD_ORDER=<order> just init` (README →
-# "Modern Calendar"); without it a fresh one is shuffled, with a warning.
+# for mcp.env: `MODERN_REWARD_ORDER=<order> just init` (README →
+# "modern calendar"); without it a fresh one is shuffled, with a warning.
 init:
     @test -e cloudflare.env || { echo "Missing cloudflare.env. Create it first:"; echo "  echo CF_DNS_API_TOKEN=<zone-dns-edit-token> > cloudflare.env"; exit 1; }
     @test -e traefik/dynamic/basicauth.yml || ./bin/make-auth.sh
@@ -72,7 +72,7 @@ init:
 # Rotate every flag + credential. Wipes basicauth / bot / credentials
 # and the managed flag files, rotates the mcp.env secrets, then re-runs
 # init. cloudflare.env, letsencrypt state, any third-party flag file
-# (e.g. flags_crawling-maze.env) and mcp.env's MCP_REWARD_ORDER — the
+# (e.g. flags_crawling-maze.env) and mcp.env's MODERN_REWARD_ORDER — the
 # exercise sheets are computed from it — are preserved.
 reset:
     rm -f auth.env bot.env credentials.env \
