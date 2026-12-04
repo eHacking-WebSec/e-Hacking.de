@@ -768,15 +768,16 @@ services:
     networks:
       - ehacking
 
-# MCP module "Modern Calendar": deliberately vulnerable MCP lab. Own
+# MCP module "modern calendar": deliberately vulnerable MCP platform. Own
 # repository (eHacking-WebSec/mcp); its docs/deployment.md describes this
 # wiring. MCP_IMAGE_TAG pins both images to another tag than latest, e.g. a
 # commit SHA to try a build on one deployment first. App and bot must run
 # the same build: they share the job protocol.
 #
-# One container serves all six roles on :3000, picked by Host header: the
-# lab (modern lab at MCP_HOST, the start page the landing page links), the
-# MCP host (modern host at MCP_HOSTAPP_HOST), the authorization server, the
+# One container serves all seven roles on :3000, picked by Host header: the
+# platform (modern calendar at MCP_HOST, the start page the landing page
+# links), the MCP host (modern host at MCP_HOSTAPP_HOST), its desktop app
+# (modern desktop at MCP_DESKTOP_HOST), the authorization server, the
 # calendar MCP server and closets; and the internal admin service on :8081
 # under the network alias calendar-admin — deliberately without a router,
 # because it is the SSRF target.
@@ -809,12 +810,13 @@ services:
       retries: 3
     environment:
       - NODE_ENV=production
-      - MCP_ROLES=lab,host,as,rs,closets,internal
+      - MCP_ROLES=lab,host,desktop,as,rs,closets,internal
       - PORT=3000
       - INTERNAL_PORT=8081
       - DATA_DIR=/data
       - PUBLIC_LAB_ORIGIN=https://${MCP_HOST}
       - PUBLIC_HOST_ORIGIN=https://${MCP_HOSTAPP_HOST}
+      - PUBLIC_DESKTOP_ORIGIN=https://${MCP_DESKTOP_HOST}
       - PUBLIC_AS_ORIGIN=https://${MCP_AS_HOST}
       - PUBLIC_RS_ORIGIN=https://${MCP_RS_HOST}
       - PUBLIC_CLOSETS_ORIGIN=https://${MCP_CLOSETS_HOST}
@@ -847,6 +849,11 @@ services:
       - "traefik.http.routers.mcp-host.tls=true"
       - "traefik.http.routers.mcp-host.tls.certresolver=letsencrypt"
       - "traefik.http.routers.mcp-host.service=mcp"
+      - "traefik.http.routers.mcp-desktop.entrypoints=websecure"
+      - "traefik.http.routers.mcp-desktop.rule=Host(`${MCP_DESKTOP_HOST}`)"
+      - "traefik.http.routers.mcp-desktop.tls=true"
+      - "traefik.http.routers.mcp-desktop.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.mcp-desktop.service=mcp"
       - "traefik.http.routers.mcp-as.entrypoints=websecure"
       - "traefik.http.routers.mcp-as.rule=Host(`${MCP_AS_HOST}`)"
       - "traefik.http.routers.mcp-as.tls=true"
@@ -894,6 +901,7 @@ services:
       - BOT_URL=http://mcp-bot:3100
       - PUBLIC_LAB_ORIGIN=https://${MCP_HOST}
       - PUBLIC_HOST_ORIGIN=https://${MCP_HOSTAPP_HOST}
+      - PUBLIC_DESKTOP_ORIGIN=https://${MCP_DESKTOP_HOST}
       - PUBLIC_AS_ORIGIN=https://${MCP_AS_HOST}
       - PUBLIC_RS_ORIGIN=https://${MCP_RS_HOST}
       - PUBLIC_CLOSETS_ORIGIN=https://${MCP_CLOSETS_HOST}

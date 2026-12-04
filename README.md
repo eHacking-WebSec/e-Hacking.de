@@ -550,7 +550,7 @@ The catcher starts with it: students attack with its mMCP / mIdP tools.
 
 | Service | What | Reached at |
 |---|---|---|
-| `mcp` | all six roles of the lab, one SQLite database in the volume `mcp-data` | `MCP_HOST` (modern lab: the start page the landing page links, verifiers, victims, inspector, settings, the student's instance), `MCP_HOSTAPP_HOST` (modern host: chat, connectors, desktop), `MCP_AS_HOST` (modern as, authorization server), `MCP_RS_HOST` (modern calendar, calendar app and MCP server), `MCP_CLOSETS_HOST` (pritchett's closets, third-party service); the internal admin service only as `http://calendar-admin:8081` inside the network — it is the students' SSRF target and has no router |
+| `mcp` | all seven roles of the platform, one SQLite database in the volume `mcp-data` | `MCP_HOST` (modern calendar: the start page the landing page links, verifiers, victims, inspector, settings, the student's instance), `MCP_HOSTAPP_HOST` (modern host: chat, connectors), `MCP_DESKTOP_HOST` (modern desktop: the host's simulated desktop app), `MCP_AS_HOST` (modern as, authorization server), `MCP_RS_HOST` (modern mcp, MCP server and calendar app), `MCP_CLOSETS_HOST` (pritchett's closets, third-party service); the internal admin service only as `http://calendar-admin:8081` inside the network — it is the students' SSRF target and has no router |
 | `mcp-bot` | victim bot, headless Chromium, 1 GB memory limit | `http://mcp-bot:3100` inside the network only |
 
 ### Hosts and DNS
@@ -559,16 +559,17 @@ The catcher starts with it: students attack with its mMCP / mIdP tools.
 |---|---|---|
 | `MCP_HOST` | `mcp.e-hacking.de` | `mcp.e-hacking.org` |
 | `MCP_HOSTAPP_HOST` | `host.mcp.e-hacking.de` | `host.mcp.e-hacking.org` |
+| `MCP_DESKTOP_HOST` | `desktop.mcp.e-hacking.de` | `desktop.mcp.e-hacking.org` |
 | `MCP_AS_HOST` | `as.mcp.e-hacking.de` | `as.mcp.e-hacking.org` |
 | `MCP_RS_HOST` | `rs.mcp.e-hacking.de` | `rs.mcp.e-hacking.org` |
 | `MCP_CLOSETS_HOST` | `closets.mcp.e-hacking.de` | `closets.mcp.e-hacking.org` |
 
-Public DNS needs these five names in the platform zone of each
+Public DNS needs these six names in the platform zone of each
 deployment. The zone wildcards (`*.e-hacking.de`, `*.e-hacking.org`)
 already answer them at any depth, so nothing has to be added. If you ever
-create explicit records, create all five, or `mcp` plus `*.mcp`: an
+create explicit records, create all six, or `mcp` plus `*.mcp`: an
 explicit `mcp` record ends the zone wildcard for every name below it, and
-`host.mcp…` or `as.mcp…` would stop resolving. Let's Encrypt issues one
+`host.mcp…`, `desktop.mcp…` or `as.mcp…` would stop resolving. Let's Encrypt issues one
 certificate per host through DNS-01, as for the other modules. Inside the
 network the `dns` service already covers them (they lie under `${HOST1}`),
 so `dns/Corefile` needs no change.
@@ -628,6 +629,7 @@ the overrides the other modules already use there (`HOST1=e-hacking.org`,
 ```
 MCP_HOST=mcp.e-hacking.org
 MCP_HOSTAPP_HOST=host.mcp.e-hacking.org
+MCP_DESKTOP_HOST=desktop.mcp.e-hacking.org
 MCP_AS_HOST=as.mcp.e-hacking.org
 MCP_RS_HOST=rs.mcp.e-hacking.org
 MCP_CLOSETS_HOST=closets.mcp.e-hacking.org
@@ -635,9 +637,10 @@ MCP_CLOSETS_HOST=closets.mcp.e-hacking.org
 
 The committed `.env` gained these lines, so the first `git pull` there
 stops on the locally modified file: `git stash && git pull && git stash pop`,
-then point the five lines at `.org`. `MCP_HOSTAPP_HOST` came after the
-other four: once it arrives with a pull, check that it names
-`host.mcp.e-hacking.org` there, not the `.de` host. That host runs
+then point the six lines at `.org`. `MCP_HOSTAPP_HOST` and later
+`MCP_DESKTOP_HOST` came after the other four: once one arrives with a
+pull, check that it names the `.org` host there (`host.mcp.e-hacking.org`,
+`desktop.mcp.e-hacking.org`), not the `.de` host. That host runs
 `just init` for its own `mcp.env` — own secrets, but the same
 `MCP_REWARD_ORDER` as long as both deployments serve the same exercise
 sheets.
