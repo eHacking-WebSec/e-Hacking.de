@@ -47,7 +47,7 @@ is gitignored; here's how to create each:
 | `traefik/dynamic/basicauth.yml` | Shared `basicauth` middleware (recruiting-instructor + the dashboard router). Hot-reloaded by Traefik's file provider — rotate without restarting. | `just add-basicauth-user <name>` (`just init` calls this for the first user) |
 | `bot.env` | Internal secret for recruiting-bot ↔ recruiting-challenge auth. | `./bin/make-bot-env.sh` |
 | `credentials.env` | WildFly application principals (`attacker`, `victim`, `admin`, `oemmes`) and catcher access gates (`/__catcher` signup + `/__instructor`). | `./bin/make-credentials.sh` |
-| `mcp.env` | MCP module: session secret, app ↔ victim-bot secret and the reward order the exercise sheets use. | `MODERN_REWARD_ORDER=<order> ./bin/make-mcp-env.sh` — see "modern calendar (MCP module)" |
+| `mcp.env` | Optional, enables the MCP module: its six hosts (derived from `HOST1`), session secret, app ↔ victim-bot secret and the reward order the exercise sheets use. | `MODERN_REWARD_ORDER=<order> ./bin/make-mcp-env.sh` — see "modern calendar (MCP module)" |
 | `flags_*.env` | Per-module challenge flags. Format: `FLAG_<KEY>=<value>` matching the `ENV FLAG_*` lines in each module's `Dockerfile`. Modules in scope: `json-sec`, `oidc`, `rest-api-sec`, `saml`, `soap-sec`, `xml-sec`, `axis2-flag`, `noodle` (own repository; listed with its full image name in `bin/make-flags.sh`). `crawling-maze` is a separate project — its `flags_crawling-maze.env` is hand-managed. | `./bin/make-flags.sh` (reads each published image's `FLAG_*` defaults, swaps each `_dummy` marker for a random token; same script also writes `flag_xslt1.xml`, `flag_xxe1.txt`, `flag_xxe2.txt` which xml-sec reads as bind-mounted files) |
 
 ## Container runtime
@@ -346,11 +346,12 @@ Preview which services would start without doing it:
 ## Quickstart
 
 ```bash
-# One-off: drop in cloudflare.env, then bootstrap the rest. The MCP
-# module's reward order comes from the course, see "modern calendar".
+# One-off: drop in cloudflare.env, then bootstrap the rest.
 echo 'CF_DNS_API_TOKEN=<token>' > cloudflare.env
-MODERN_REWARD_ORDER=<order> just init
+just init
 just up
+# Optional: enable the MCP module (reward order from the course, see "modern calendar").
+MODERN_REWARD_ORDER=<order> ./bin/make-mcp-env.sh && just up
 ```
 
 Rotate every flag + credential (new semester etc.):
@@ -361,8 +362,8 @@ just up
 ```
 
 `cloudflare.env`, the `letsencrypt` docker volume, and
-`flags_crawling-maze.env` are preserved by `reset`; `mcp.env` gets new
-secrets but keeps its `MODERN_REWARD_ORDER`.
+`flags_crawling-maze.env` are preserved by `reset`; an existing `mcp.env` gets new
+secrets but keeps its hosts and `MODERN_REWARD_ORDER`.
 
 Day-to-day:
 
@@ -548,12 +549,28 @@ runs under the profile `mcp` as two containers, from the images
 `ghcr.io/ehacking-websec/mcp/app` and `ghcr.io/ehacking-websec/mcp/bot`.
 The catcher starts with it: students attack with its mMCP / mIdP tools.
 
+The module is **opt-in**: it runs only while the gitignored `mcp.env` exists.
+`bin/compose` then adds the profile `mcp` to the profiles of `.env` /
+`modules.env`, and the landing page links it. Without `mcp.env`, `just up`
+and `just update` leave it out. To enable it:
+
+```bash
+MODERN_REWARD_ORDER="$(sed -n 's/^REWARD_ORDER=//p' <task-collection>/mcp/code/mcp.env)" ./bin/make-mcp-env.sh
+just up
+```
+
+To switch it off again, delete `mcp.env` and run `just up` (the containers
+stay until `./bin/compose --profile mcp down mcp mcp-bot`; the volume
+`mcp-data` keeps the student instances).
+
 | Service | What | Reached at |
 |---|---|---|
 | `mcp` | all seven roles of the platform, one SQLite database in the volume `mcp-data` | `MODERN_CALENDAR_HOST` (modern calendar: the start page the landing page links, verifiers, victims, inspector, settings, the student's instance), `MODERN_HOST_HOST` (modern host: chat, connectors), `MODERN_DESKTOP_HOST` (modern desktop: the host's simulated desktop app), `MODERN_AS_HOST` (modern as, authorization server), `MODERN_MCP_HOST` (modern mcp, MCP server and calendar app), `MODERN_CLOSETS_HOST` (pritchett's closets, third-party service); the internal admin service only as `http://mcp-admin:8081` inside the network — it is the students' SSRF target and has no router |
 | `mcp-bot` | victim bot, headless Chromium, 1 GB memory limit | `http://mcp-bot:3100` inside the network only |
 
 ### Hosts and DNS
+
+`bin/make-mcp-env.sh` writes the hosts into `mcp.env`, derived from `HOST1`:
 
 | Variable | e-hacking.de | e-hacking.org |
 |---|---|---|
@@ -576,10 +593,11 @@ so `dns/Corefile` needs no change.
 
 ### mcp.env and the reward order
 
-`bin/make-mcp-env.sh` (run by `just init`) writes the gitignored `mcp.env`:
+`bin/make-mcp-env.sh` writes the gitignored `mcp.env`:
 
 | Variable | Purpose |
 |---|---|
+| `MODERN_*_HOST` | the six hosts (see above); edit them in the file if a deployment needs others |
 | `MODERN_SESSION_SECRET` | signs the platform's cookies (random) |
 | `MODERN_BOT_SHARED_SECRET` | authenticates app and victim bot to each other (random) |
 | `MODERN_REWARD_ORDER` | which security verifier awards which Modern Family episode |
@@ -589,14 +607,14 @@ from: `REWARD_ORDER` in `task-collection/mcp/code/mcp.env`. Pass it when
 the file is created:
 
 ```bash
-MODERN_REWARD_ORDER="$(sed -n 's/^REWARD_ORDER=//p' <task-collection>/mcp/code/mcp.env)" just init
+MODERN_REWARD_ORDER="$(sed -n 's/^REWARD_ORDER=//p' <task-collection>/mcp/code/mcp.env)" ./bin/make-mcp-env.sh
 ```
 
 Without it the script shuffles a fresh order and warns; the episodes
 students find then differ from the solutions. To correct an existing
 file, change its `MODERN_REWARD_ORDER=` line (or re-run the script with
 `MODERN_REWARD_ORDER=<order> ./bin/make-mcp-env.sh --force`, which also
-rotates both secrets) and run `just up`, which recreates the containers.
+rotates both secrets and keeps the hosts) and run `just up`, which recreates the containers.
 Keep the order fixed while a course runs: changing it changes every
 reward students have already found. The mapping also follows the
 platform's list of reward slots (append-only: a new security verifier gets
@@ -620,27 +638,12 @@ the platform's Playwright playbooks (`ALLOW_TEST_HOOKS`) are pinned off.
 
 ### e-hacking.org
 
-e-hacking.org runs this repository with a host-local `.env`. The module
-takes every host from interpolated variables (`environment:` and labels,
-never a literal `env_file: .env`), so that file is all it needs: next to
-the overrides the other modules already use there (`HOST1=e-hacking.org`,
-`CATCHER_HOST=e-attacker.org`, …) it sets
-
-```
-MODERN_AS_HOST=as.mcp.e-hacking.org
-MODERN_CALENDAR_HOST=mcp.e-hacking.org
-MODERN_CLOSETS_HOST=closets.mcp.e-hacking.org
-MODERN_DESKTOP_HOST=desktop.mcp.e-hacking.org
-MODERN_HOST_HOST=host.mcp.e-hacking.org
-MODERN_MCP_HOST=mcp.mcp.e-hacking.org
-```
-
-When a `git pull` changes these lines of the committed `.env`, it stops on
-the locally modified file: `git stash && git pull && git stash pop`, then
-check that all six name the `.org` hosts, not the `.de` ones. That host
-runs `just init` for its own `mcp.env` — own secrets, but the same
-`MODERN_REWARD_ORDER` as long as both deployments serve the same exercise
-sheets.
+e-hacking.org runs this repository with a host-local `.env` (`HOST1=e-hacking.org`,
+`CATCHER_HOST=e-attacker.org`, …). The module needs nothing extra there:
+`bin/make-mcp-env.sh` derives its hosts from that `HOST1`
+(`mcp.e-hacking.org`, `host.mcp.e-hacking.org`, …). Each deployment has its
+own `mcp.env` — own secrets, but the same `MODERN_REWARD_ORDER` as long as
+both serve the same exercise sheets.
 
 ### Updates
 

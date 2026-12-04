@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Writes mcp.env for the MCP module "modern calendar" (profile mcp):
+# Writes mcp.env for the MCP module "modern calendar" (profile mcp). The
+# module is opt-in: bin/compose enables the profile only while mcp.env exists.
 #
+#   * MODERN_*_HOST: the six hosts, derived from HOST1 (mcp.<HOST1>, ...).
 #   * MODERN_SESSION_SECRET: signs the platform's cookies.
 #   * MODERN_BOT_SHARED_SECRET: authenticates the app and its victim bot to
 #     each other (and guards the bot's internal routes, which go through
@@ -98,11 +100,47 @@ if [ -z "$ORDER" ]; then
   GENERATED=1
 fi
 
+# Last value of NAME in .env and modules.env (modules.env wins, as in bin/compose).
+env_value() {
+  sed -n "s/^$1=//p" .env $([ -f modules.env ] && echo modules.env) 2>/dev/null | tail -n1
+}
+
+HOST1_VALUE="${HOST1:-$(env_value HOST1)}"
+if [ -z "$HOST1_VALUE" ]; then
+  echo "HOST1 is not set in .env (or modules.env); the module's hosts are derived from it." >&2
+  exit 1
+fi
+
+# One host per system below mcp.<HOST1>. A value already in mcp.env (edited by
+# hand) survives --force.
+host_value() {
+  local current=""
+  [ -e mcp.env ] && current=$(sed -n "s/^$1=//p" mcp.env | tail -n1)
+  printf '%s' "${current:-$2}"
+}
+CALENDAR_HOST=$(host_value MODERN_CALENDAR_HOST "mcp.$HOST1_VALUE")
+HOST_HOST=$(host_value MODERN_HOST_HOST "host.mcp.$HOST1_VALUE")
+DESKTOP_HOST=$(host_value MODERN_DESKTOP_HOST "desktop.mcp.$HOST1_VALUE")
+AS_HOST=$(host_value MODERN_AS_HOST "as.mcp.$HOST1_VALUE")
+MCP_HOST=$(host_value MODERN_MCP_HOST "mcp.mcp.$HOST1_VALUE")
+CLOSETS_HOST=$(host_value MODERN_CLOSETS_HOST "closets.mcp.$HOST1_VALUE")
+
 umask 077
-cat > mcp.env <<EOF
-# Secrets of the MCP module "modern calendar", written by
-# bin/make-mcp-env.sh on $(date -u +%Y-%m-%dT%H:%M:%SZ). docker-compose.yml passes them
-# to mcp / mcp-bot as SESSION_SECRET, BOT_SHARED_SECRET and REWARD_ORDER.
+cat > mcp.env.tmp <<EOF
+# MCP module "modern calendar", written by bin/make-mcp-env.sh on
+# $(date -u +%Y-%m-%dT%H:%M:%SZ). Its presence enables the compose profile mcp
+# (bin/compose); delete it to switch the module off again.
+
+# One host per system, derived from HOST1 ($HOST1_VALUE).
+MODERN_CALENDAR_HOST=$CALENDAR_HOST
+MODERN_HOST_HOST=$HOST_HOST
+MODERN_DESKTOP_HOST=$DESKTOP_HOST
+MODERN_AS_HOST=$AS_HOST
+MODERN_MCP_HOST=$MCP_HOST
+MODERN_CLOSETS_HOST=$CLOSETS_HOST
+
+# docker-compose.yml passes these to mcp / mcp-bot as SESSION_SECRET,
+# BOT_SHARED_SECRET and REWARD_ORDER.
 MODERN_SESSION_SECRET=$(secret)
 MODERN_BOT_SHARED_SECRET=$(secret)
 
@@ -111,8 +149,9 @@ MODERN_BOT_SHARED_SECRET=$(secret)
 # stable once students have started: it changes every reward they found.
 MODERN_REWARD_ORDER=$ORDER
 EOF
+mv mcp.env.tmp mcp.env
 
-echo "mcp.env written. Reload the stack to apply."
+echo "mcp.env written; the MCP module is enabled. Run \`just up\` to start it."
 if [ "$GENERATED" -eq 1 ]; then
   echo "warn: MODERN_REWARD_ORDER was shuffled fresh, so it does not match the exercise sheets." >&2
   echo "      To use the course's order, re-run with it (see README -> \"modern calendar\"):" >&2

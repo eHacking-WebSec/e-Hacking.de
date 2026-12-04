@@ -172,6 +172,11 @@ services:
     dns: *dns
     env_file:
       - .env
+    # The landing page links the MCP module only while it is enabled: the
+    # host comes from the opt-in mcp.env (empty otherwise, which hides the
+    # entry). Only this one value, none of mcp.env's secrets.
+    environment:
+      - MODERN_CALENDAR_HOST=${MODERN_CALENDAR_HOST:-}
     labels:
       - 'traefik.enable=true'
       - 'traefik.http.routers.root.entrypoints=websecure'
@@ -816,12 +821,12 @@ services:
       - PORT=3000
       - INTERNAL_PORT=8081
       - DATA_DIR=/data
-      - PUBLIC_CALENDAR_ORIGIN=https://${MODERN_CALENDAR_HOST}
-      - PUBLIC_HOST_ORIGIN=https://${MODERN_HOST_HOST}
-      - PUBLIC_DESKTOP_ORIGIN=https://${MODERN_DESKTOP_HOST}
-      - PUBLIC_AS_ORIGIN=https://${MODERN_AS_HOST}
-      - PUBLIC_MCP_ORIGIN=https://${MODERN_MCP_HOST}
-      - PUBLIC_CLOSETS_ORIGIN=https://${MODERN_CLOSETS_HOST}
+      - PUBLIC_CALENDAR_ORIGIN=https://${MODERN_CALENDAR_HOST:-}
+      - PUBLIC_HOST_ORIGIN=https://${MODERN_HOST_HOST:-}
+      - PUBLIC_DESKTOP_ORIGIN=https://${MODERN_DESKTOP_HOST:-}
+      - PUBLIC_AS_ORIGIN=https://${MODERN_AS_HOST:-}
+      - PUBLIC_MCP_ORIGIN=https://${MODERN_MCP_HOST:-}
+      - PUBLIC_CLOSETS_ORIGIN=https://${MODERN_CLOSETS_HOST:-}
       - INTERNAL_ADMIN_ORIGIN=http://mcp-admin:8081
       - CATCHER_ORIGIN=https://${CATCHER_HOST}
       - BOT_URL=http://mcp-bot:3100
@@ -842,32 +847,32 @@ services:
       - "com.centurylinklabs.watchtower.enable=true"
       - "traefik.http.services.mcp.loadbalancer.server.port=3000"
       - "traefik.http.routers.mcp-calendar.entrypoints=websecure"
-      - "traefik.http.routers.mcp-calendar.rule=Host(`${MODERN_CALENDAR_HOST}`)"
+      - "traefik.http.routers.mcp-calendar.rule=Host(`${MODERN_CALENDAR_HOST:-}`)"
       - "traefik.http.routers.mcp-calendar.tls=true"
       - "traefik.http.routers.mcp-calendar.tls.certresolver=letsencrypt"
       - "traefik.http.routers.mcp-calendar.service=mcp"
       - "traefik.http.routers.mcp-host.entrypoints=websecure"
-      - "traefik.http.routers.mcp-host.rule=Host(`${MODERN_HOST_HOST}`)"
+      - "traefik.http.routers.mcp-host.rule=Host(`${MODERN_HOST_HOST:-}`)"
       - "traefik.http.routers.mcp-host.tls=true"
       - "traefik.http.routers.mcp-host.tls.certresolver=letsencrypt"
       - "traefik.http.routers.mcp-host.service=mcp"
       - "traefik.http.routers.mcp-desktop.entrypoints=websecure"
-      - "traefik.http.routers.mcp-desktop.rule=Host(`${MODERN_DESKTOP_HOST}`)"
+      - "traefik.http.routers.mcp-desktop.rule=Host(`${MODERN_DESKTOP_HOST:-}`)"
       - "traefik.http.routers.mcp-desktop.tls=true"
       - "traefik.http.routers.mcp-desktop.tls.certresolver=letsencrypt"
       - "traefik.http.routers.mcp-desktop.service=mcp"
       - "traefik.http.routers.mcp-as.entrypoints=websecure"
-      - "traefik.http.routers.mcp-as.rule=Host(`${MODERN_AS_HOST}`)"
+      - "traefik.http.routers.mcp-as.rule=Host(`${MODERN_AS_HOST:-}`)"
       - "traefik.http.routers.mcp-as.tls=true"
       - "traefik.http.routers.mcp-as.tls.certresolver=letsencrypt"
       - "traefik.http.routers.mcp-as.service=mcp"
       - "traefik.http.routers.mcp-mcp.entrypoints=websecure"
-      - "traefik.http.routers.mcp-mcp.rule=Host(`${MODERN_MCP_HOST}`)"
+      - "traefik.http.routers.mcp-mcp.rule=Host(`${MODERN_MCP_HOST:-}`)"
       - "traefik.http.routers.mcp-mcp.tls=true"
       - "traefik.http.routers.mcp-mcp.tls.certresolver=letsencrypt"
       - "traefik.http.routers.mcp-mcp.service=mcp"
       - "traefik.http.routers.mcp-closets.entrypoints=websecure"
-      - "traefik.http.routers.mcp-closets.rule=Host(`${MODERN_CLOSETS_HOST}`)"
+      - "traefik.http.routers.mcp-closets.rule=Host(`${MODERN_CLOSETS_HOST:-}`)"
       - "traefik.http.routers.mcp-closets.tls=true"
       - "traefik.http.routers.mcp-closets.tls.certresolver=letsencrypt"
       - "traefik.http.routers.mcp-closets.service=mcp"
@@ -901,12 +906,12 @@ services:
     environment:
       - NODE_ENV=production
       - BOT_URL=http://mcp-bot:3100
-      - PUBLIC_CALENDAR_ORIGIN=https://${MODERN_CALENDAR_HOST}
-      - PUBLIC_HOST_ORIGIN=https://${MODERN_HOST_HOST}
-      - PUBLIC_DESKTOP_ORIGIN=https://${MODERN_DESKTOP_HOST}
-      - PUBLIC_AS_ORIGIN=https://${MODERN_AS_HOST}
-      - PUBLIC_MCP_ORIGIN=https://${MODERN_MCP_HOST}
-      - PUBLIC_CLOSETS_ORIGIN=https://${MODERN_CLOSETS_HOST}
+      - PUBLIC_CALENDAR_ORIGIN=https://${MODERN_CALENDAR_HOST:-}
+      - PUBLIC_HOST_ORIGIN=https://${MODERN_HOST_HOST:-}
+      - PUBLIC_DESKTOP_ORIGIN=https://${MODERN_DESKTOP_HOST:-}
+      - PUBLIC_AS_ORIGIN=https://${MODERN_AS_HOST:-}
+      - PUBLIC_MCP_ORIGIN=https://${MODERN_MCP_HOST:-}
+      - PUBLIC_CLOSETS_ORIGIN=https://${MODERN_CLOSETS_HOST:-}
       - CATCHER_ORIGIN=https://${CATCHER_HOST}
       # The image sets PROCESS=bot, so the shared config needs no
       # SESSION_SECRET here.

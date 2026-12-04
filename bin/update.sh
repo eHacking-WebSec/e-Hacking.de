@@ -10,15 +10,11 @@ cd "$(dirname "$0")/.."
 # files. Requires Compose v2.24+ (Jan 2024).
 # auth.env is gone — basicauth lives in traefik/dynamic/basicauth.yml,
 # which Traefik's file provider picks up directly (no Compose interpolation).
-# bin/compose appends mcp.env and modules.env when they exist.
+# bin/compose appends mcp.env and modules.env when they exist; mcp.env also
+# enables the opt-in MCP module.
 export COMPOSE_ENV_FILES=.env,cloudflare.env,bot.env,credentials.env
 
 git pull
-# Same guard as `just up`: without mcp.env the MCP module crash-loops.
-if [ ! -e mcp.env ]; then
-    echo "Missing mcp.env — run MODERN_REWARD_ORDER=<order> ./bin/make-mcp-env.sh first (README → \"modern calendar\")." >&2
-    exit 1
-fi
 # Before the pull, not after: a disk that fills mid-pull leaves
 # half-extracted layers behind. SKIP_DISK_CHECK=1 overrides.
 ./bin/disk.sh check

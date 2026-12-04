@@ -36,4 +36,20 @@ if [ -f modules.env ]; then
 fi
 export COMPOSE_ENV_FILES="$env_files"
 
+# The MCP module is opt-in: mcp.env (bin/make-mcp-env.sh) holds its hosts and
+# secrets, and its presence enables the profile `mcp`. A `--profile` flag
+# would REPLACE the profiles from the env files, so the effective list
+# (shell, else modules.env over .env) is exported with `mcp` appended.
+if [ -f mcp.env ]; then
+    profiles="${COMPOSE_PROFILES:-}"
+    if [ -z "$profiles" ]; then
+        profiles=$(sed -n 's/^COMPOSE_PROFILES=//p' .env $([ -f modules.env ] && echo modules.env) | tail -n1)
+    fi
+    case ",$profiles," in
+        *,mcp,*) ;;
+        *) profiles="${profiles:+$profiles,}mcp" ;;
+    esac
+    export COMPOSE_PROFILES="$profiles"
+fi
+
 exec "$RUNTIME" compose "$@"

@@ -19,13 +19,12 @@ default:
 
 # Bring the stack up in the background. Refuses to start if basicauth
 # isn't configured — without it the dashboard router would attach no
-# middleware and the API would be open — or if mcp.env is missing, without
-# which the MCP module crash-loops. Run `just init` first. 🚨 Warns
+# middleware and the API would be open. Run `just init` first. The MCP
+# module starts only when mcp.env exists (bin/make-mcp-env.sh). 🚨 Warns
 # (never refuses) when security.txt's Expires: is near or past. Also
 # refuses on a nearly-full disk; override with SKIP_DISK_CHECK=1.
 up:
     @test -e traefik/dynamic/basicauth.yml || { echo "Missing traefik/dynamic/basicauth.yml — run 'just init' or 'just add-basicauth-user <name>' first."; exit 1; }
-    @test -e mcp.env || { echo "Missing mcp.env — run 'just init' first, with MODERN_REWARD_ORDER set (README → \"modern calendar\")."; exit 1; }
     ./bin/disk.sh check
     ./bin/security-txt.sh check
     ./bin/compose up -d
@@ -56,22 +55,21 @@ pull:
 # First-time setup: bootstrap every secret + flag file the stack needs.
 # Each helper refuses to overwrite an existing file, so re-running is
 # safe — it only fills in what's missing. cloudflare.env is
-# operator-supplied (LE DNS-01 token). Pass the course's reward order
-# for mcp.env: `MODERN_REWARD_ORDER=<order> just init` (README →
-# "modern calendar"); without it a fresh one is shuffled, with a warning.
+# operator-supplied (LE DNS-01 token). The MCP module stays off until
+# mcp.env exists: `MODERN_REWARD_ORDER=<order> ./bin/make-mcp-env.sh`
+# (README → "modern calendar").
 init:
     @test -e cloudflare.env || { echo "Missing cloudflare.env. Create it first:"; echo "  echo CF_DNS_API_TOKEN=<zone-dns-edit-token> > cloudflare.env"; exit 1; }
     @test -e traefik/dynamic/basicauth.yml || ./bin/make-auth.sh
     @test -e bot.env || ./bin/make-bot-env.sh
     @test -e credentials.env || ./bin/make-credentials.sh
-    @test -e mcp.env || ./bin/make-mcp-env.sh
     ./bin/make-flags.sh
     @echo
     @echo "Ready. Run 'just up' to start the stack."
 
 # Rotate every flag + credential. Wipes basicauth / bot / credentials
-# and the managed flag files, rotates the mcp.env secrets, then re-runs
-# init. cloudflare.env, letsencrypt state, any third-party flag file
+# and the managed flag files, rotates the mcp.env secrets (if the MCP
+# module is enabled), then re-runs init. cloudflare.env, letsencrypt state, any third-party flag file
 # (e.g. flags_crawling-maze.env) and mcp.env's MODERN_REWARD_ORDER — the
 # exercise sheets are computed from it — are preserved.
 reset:
@@ -81,7 +79,7 @@ reset:
         flags_rest-api-sec.env flags_saml.env flags_soap-sec.env \
         flags_xml-sec.env flags_noodle.env \
         flag_xslt1.xml flag_xxe1.txt flag_xxe2.txt
-    ./bin/make-mcp-env.sh --force
+    @test ! -e mcp.env || ./bin/make-mcp-env.sh --force
     @just init
 
 # Append a new user to the shared Traefik basicauth middleware. First
