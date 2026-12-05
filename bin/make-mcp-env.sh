@@ -122,7 +122,7 @@ CALENDAR_HOST=$(host_value MODERN_CALENDAR_HOST "mcp.$HOST1_VALUE")
 HOST_HOST=$(host_value MODERN_HOST_HOST "host.mcp.$HOST1_VALUE")
 DESKTOP_HOST=$(host_value MODERN_DESKTOP_HOST "desktop.mcp.$HOST1_VALUE")
 AS_HOST=$(host_value MODERN_AS_HOST "as.mcp.$HOST1_VALUE")
-MCP_HOST=$(host_value MODERN_MCP_HOST "mcp.mcp.$HOST1_VALUE")
+MCP_HOST=$(host_value MODERN_MCP_HOST "rs.mcp.$HOST1_VALUE")
 CLOSETS_HOST=$(host_value MODERN_CLOSETS_HOST "closets.mcp.$HOST1_VALUE")
 
 umask 077

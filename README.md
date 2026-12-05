@@ -578,7 +578,7 @@ stay until `./bin/compose --profile mcp down mcp mcp-bot`; the volume
 | `MODERN_HOST_HOST` | `host.mcp.e-hacking.de` | `host.mcp.e-hacking.org` |
 | `MODERN_DESKTOP_HOST` | `desktop.mcp.e-hacking.de` | `desktop.mcp.e-hacking.org` |
 | `MODERN_AS_HOST` | `as.mcp.e-hacking.de` | `as.mcp.e-hacking.org` |
-| `MODERN_MCP_HOST` | `mcp.mcp.e-hacking.de` | `mcp.mcp.e-hacking.org` |
+| `MODERN_MCP_HOST` | `rs.mcp.e-hacking.de` | `rs.mcp.e-hacking.org` |
 | `MODERN_CLOSETS_HOST` | `closets.mcp.e-hacking.de` | `closets.mcp.e-hacking.org` |
 
 Public DNS needs these six names in the platform zone of each
@@ -586,7 +586,7 @@ deployment. The zone wildcards (`*.e-hacking.de`, `*.e-hacking.org`)
 already answer them at any depth, so nothing has to be added. If you ever
 create explicit records, create all six, or `mcp` plus `*.mcp`: an
 explicit `mcp` record ends the zone wildcard for every name below it, and
-`host.mcp…`, `desktop.mcp…`, `as.mcp…` or `mcp.mcp…` would stop resolving. Let's Encrypt issues one
+`host.mcp…`, `desktop.mcp…`, `as.mcp…` or `rs.mcp…` would stop resolving. Let's Encrypt issues one
 certificate per host through DNS-01, as for the other modules. Inside the
 network the `dns` service already covers them (they lie under `${HOST1}`),
 so `dns/Corefile` needs no change.
