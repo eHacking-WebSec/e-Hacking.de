@@ -48,7 +48,7 @@ is gitignored; here's how to create each:
 | `bot.env` | Internal secret for recruiting-bot ↔ recruiting-challenge auth. | `./bin/make-bot-env.sh` |
 | `credentials.env` | WildFly application principals (`attacker`, `victim`, `admin`, `oemmes`) and catcher access gates (`/__catcher` signup + `/__instructor`). | `./bin/make-credentials.sh` |
 | `mcp.env` | Optional, enables the MCP module: its six hosts (derived from `HOST1`), session secret, app ↔ victim-bot secret and the reward order the exercise sheets use. | `MODERN_REWARD_ORDER=<order> ./bin/make-mcp-env.sh` — see "modern calendar (MCP module)" |
-| `flags_*.env` | Per-module challenge flags. Format: `FLAG_<KEY>=<value>` matching the `ENV FLAG_*` lines in each module's `Dockerfile`. Modules in scope: `json-sec`, `oidc`, `rest-api-sec`, `saml`, `soap-sec`, `xml-sec`, `axis2-flag`, `noodle` (own repository; listed with its full image name in `bin/make-flags.sh`). `crawling-maze` is a separate project — its `flags_crawling-maze.env` is hand-managed. | `./bin/make-flags.sh` (reads each published image's `FLAG_*` defaults, swaps each `_dummy` marker for a random token; same script also writes `flag_xslt1.xml`, `flag_xxe1.txt`, `flag_xxe2.txt` which xml-sec reads as bind-mounted files) |
+| `flags_*.env` | Per-module challenge flags. Format: `FLAG_<KEY>=<value>` matching the `ENV FLAG_*` lines in each module's `Dockerfile`. Modules in scope: `json-sec`, `oidc`, `rest-api-sec`, `saml`, `soap-sec`, `xml-sec`, `axis2-flag`. `crawling-maze` is a separate project — its `flags_crawling-maze.env` is hand-managed. | `./bin/make-flags.sh` (reads each published image's `FLAG_*` defaults, swaps each `_dummy` marker for a random token; same script also writes `flag_xslt1.xml`, `flag_xxe1.txt`, `flag_xxe2.txt` which xml-sec reads as bind-mounted files) |
 
 ## Container runtime
 
@@ -328,7 +328,6 @@ Available profiles (omit to skip):
 | `xml` | `xml-sec` |
 | `passkeys` | `passkeys-app`, `passkeys-mongo` |
 | `maze` | `crawling-maze` |
-| `noodle` | `noodle` |
 | `rookies` | `rookies` |
 | `recruiting` | `recruiting-challenge`, `recruiting-bot`, `recruiting-instructor` |
 | `mcp` | `mcp`, `mcp-bot` |

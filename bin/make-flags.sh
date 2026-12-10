@@ -9,9 +9,9 @@
 # server without an eHacking source checkout. The runtime (docker or
 # podman) is auto-detected via bin/runtime-env.sh.
 #
-# Modules published outside the eHacking monorepo (e.g. noodle) are in
-# scope too, as long as their image follows the same `_dummy` convention —
-# list them with their full image name. crawling-maze is NOT in scope;
+# Modules published outside the eHacking monorepo are in scope too, as
+# long as their image follows the same `_dummy` convention — list them
+# with their full image name. crawling-maze is NOT in scope;
 # flags_crawling-maze.env stays hand-managed.
 #
 # Usage:
@@ -41,7 +41,6 @@ REGISTRY="${DOCKER_REGISTRY:-ghcr.io/ehacking-websec/ehacking}"
 # as <name>=<image>. Either way the output file is flags_<name>.env.
 SERVICES=(
   json-sec oidc rest-api-sec saml soap-sec xml-sec axis2-flag
-  noodle=ghcr.io/ehacking-websec/noodle:latest
 )
 
 rnd() {
