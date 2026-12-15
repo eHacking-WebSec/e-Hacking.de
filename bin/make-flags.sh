@@ -152,11 +152,14 @@ gen_file() {
   local path="$1" content="$2"
   if [ -e "$path" ] && [ "$FORCE" -ne 1 ]; then
     echo "skip $path (exists; pass --force to rotate)" >&2
-    return
+  else
+    printf '%b' "$content" > "$path"
+    echo "wrote $path" >&2
   fi
-  umask 077
-  printf '%b' "$content" > "$path"
-  echo "wrote $path" >&2
+  # World-readable: xml-sec runs as jboss and reads these via bind-mount,
+  # so 0600 (host owner only) breaks the XXE/XSLT challenges. Applied on
+  # every run so `just update` also repairs files created with 0600.
+  chmod 0644 "$path"
 }
 
 gen_file flag_xslt1.xml "<flag>FLAG{xslt_1_$(rnd)}</flag>"
